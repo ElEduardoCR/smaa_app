@@ -1,13 +1,15 @@
 'use server';
 
+import { randomUUID } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { supabase } from '@/lib/supabase';
-import { getActorSupabase } from '@/lib/supabaseServer';
+import { getActorSupabase, getServerSupabase } from '@/lib/supabaseServer';
 import { getSession } from '@/lib/session';
 import { can } from '@/lib/permissions';
 import { fileExtension, safeStorageName } from '@/lib/storageNames';
 import { storageErrorMessage } from '@/lib/storageErrors';
 import { calculatePriceTotals, priceLine } from '@/lib/pricing';
+import { matchInvoiceLines, readPurchaseInvoice, type PurchaseInvoice } from '@/lib/purchaseInvoice';
 
 async function requireSession() {
     const s = await getSession();
@@ -25,6 +27,18 @@ async function requireCan(action: 'view' | 'create' | 'edit' | 'delete') {
     return s;
 }
 
+/**
+ * Error que la pantalla debe mostrar tal cual. En producción, un `throw` dentro
+ * de una acción llega al navegador sin su texto (React lo reemplaza por un
+ * mensaje genérico), así que estas acciones devuelven `{ error }` y la
+ * pantalla lo vuelve a lanzar del lado del navegador.
+ */
+export type ActionError = { error: string };
+
+function actionError(err: unknown): ActionError {
+    return { error: err instanceof Error && err.message ? err.message : 'Ocurrió un error inesperado.' };
+}
+
 // =============================================================================
 // Crear PO (también usado para el alta manual desde el form en /purchases/new)
 // =============================================================================
@@ -37,10 +51,25 @@ export type CreatePOInput = {
     notes?: string | null;
     items: Array<{ description: string; quantity: number; unit_price: number; line_total: number; notes?: string | null }>;
     purchase_group_id?: string | null;
+    /** Factura ya subida con createPurchaseInvoiceUploadAction: de ella salen proveedor, artículos y totales. */
+    invoice?: PurchaseInvoiceInput | null;
 };
 
 export async function createPurchaseOrderAction(input: CreatePOInput) {
+    try { return await createPurchaseOrder(input); } catch (err) { return actionError(err); }
+}
+
+async function createPurchaseOrder(input: CreatePOInput) {
     const session = await requireCan('create');
+    if (input.invoice) {
+        const created = await createInvoicePurchase(session, {
+            notes: input.notes,
+            supplier_quote_url: input.supplier_quote_url,
+            purchase_group_id: input.purchase_group_id,
+        }, input.invoice);
+        revalidatePath('/purchases');
+        return created;
+    }
     const db = getActorSupabase(session.employeeId);
     if (!input.items || input.items.length === 0) {
         throw new Error('Agrega al menos un artículo.');
@@ -98,6 +127,8 @@ export type MultiPurchaseGroupInput = {
     supplier_id: string | null;
     items: Array<{ description: string; quantity: number; unit_price: number; line_total: number; notes?: string | null }>;
     supplier_quote_url?: string | null;
+    /** Con factura, el proveedor y los artículos salen del XML. */
+    invoice?: PurchaseInvoiceInput | null;
 };
 
 export type CreateMultiPOInput = {
@@ -106,6 +137,10 @@ export type CreateMultiPOInput = {
 };
 
 export async function createMultiPurchaseOrderAction(input: CreateMultiPOInput) {
+    try { return await createMultiPurchaseOrder(input); } catch (err) { return actionError(err); }
+}
+
+async function createMultiPurchaseOrder(input: CreateMultiPOInput) {
     const session = await requireCan('create');
     const db = getActorSupabase(session.employeeId);
 
@@ -116,6 +151,7 @@ export async function createMultiPurchaseOrderAction(input: CreateMultiPOInput) 
     // Validación por grupo
     for (let g = 0; g < input.groups.length; g++) {
         const group = input.groups[g];
+        if (group.invoice) continue;
         if (!group.supplier_id) throw new Error(`Grupo ${g + 1}: selecciona un proveedor.`);
         if (!group.items || group.items.length === 0) {
             throw new Error(`Grupo ${g + 1}: agrega al menos un artículo.`);
@@ -139,6 +175,18 @@ export async function createMultiPurchaseOrderAction(input: CreateMultiPOInput) 
 
     try {
         for (const group of input.groups) {
+            if (group.invoice) {
+                const created = await createInvoicePurchase(session, {
+                    notes: input.notes,
+                    supplier_quote_url: group.supplier_quote_url,
+                    purchase_group_id: groupId,
+                }, group.invoice);
+                createdPOs.push({
+                    id: created.id, po_number: created.po_number, supplier_id: created.supplier_id,
+                    subtotal: created.subtotal, vat_total: created.vat_total, total: created.total,
+                });
+                continue;
+            }
             const { subtotal, vat: vat_total, total } = calculatePriceTotals(group.items);
 
             const { data: po, error: poErr } = await db
@@ -228,7 +276,25 @@ export async function updatePurchaseOrderAction(input: UpdatePOInput) {
         if (!Number.isFinite(item.unit_price) || item.unit_price < 0) throw new Error('El precio unitario debe ser un número no negativo.');
     }
     // Recalcular en el servidor a partir del precio sin IVA.
-    const { subtotal, vat: vat_total, total } = calculatePriceTotals(input.items);
+    const computed = calculatePriceTotals(input.items);
+    const { data: current, error: currentErr } = await db.from('purchase_orders')
+        .select('invoice_uuid, subtotal, vat_total, total').eq('id', input.id).maybeSingle();
+    if (currentErr || !current) throw new Error('La orden de compra no existe.');
+    const { data: existing, error: existingErr } = await db.from('purchase_order_items')
+        .select('id, quantity, unit_price').eq('purchase_order_id', input.id);
+    if (existingErr) throw new Error('Error al leer artículos: ' + existingErr.message);
+    const existingById = new Map((existing || []).map((row) => [row.id as string, row]));
+    // Con factura, si no cambian cantidades ni precios (p. ej. sólo el destino),
+    // se conservan los importes de la factura: su IVA puede no ser 16 % y el
+    // total ya descuenta retenciones.
+    const keepInvoiceAmounts = !!current.invoice_uuid && input.items.length === existingById.size
+        && input.items.every((it) => {
+            const row = it.id ? existingById.get(it.id) : undefined;
+            return !!row && Math.abs(Number(row.quantity) - it.quantity) < 1e-9 && Math.abs(Number(row.unit_price) - it.unit_price) < 1e-6;
+        });
+    const subtotal = keepInvoiceAmounts ? Number(current.subtotal) : computed.subtotal;
+    const vat_total = keepInvoiceAmounts ? Number(current.vat_total) : computed.vat;
+    const total = keepInvoiceAmounts ? Number(current.total) : computed.total;
 
     // 1. Update header
     const { error: poErr } = await db
@@ -246,24 +312,23 @@ export async function updatePurchaseOrderAction(input: UpdatePOInput) {
     if (poErr) throw new Error('Error al actualizar PO: ' + poErr.message);
 
     // 2. Artículos: actualizar los existentes, agregar los nuevos y quitar los que ya no están.
-    const { data: existing, error: existingErr } = await db.from('purchase_order_items').select('id').eq('purchase_order_id', input.id);
-    if (existingErr) throw new Error('Error al leer artículos: ' + existingErr.message);
-    const existingIds = new Set((existing || []).map((row) => row.id as string));
+    const existingIds = new Set(existingById.keys());
     const keep = new Set<string>();
     for (const it of input.items) {
         const row = {
             description: it.description.trim(),
             quantity: it.quantity,
             unit_price: it.unit_price,
-            line_total: priceLine(it).subtotal,
             notes: it.notes?.trim() || null,
         };
         if (it.id && existingIds.has(it.id)) {
             keep.add(it.id);
-            const { error } = await db.from('purchase_order_items').update(row).eq('id', it.id);
+            // Con los importes de la factura, el de cada línea tampoco se recalcula.
+            const patch = keepInvoiceAmounts ? row : { ...row, line_total: priceLine(it).subtotal };
+            const { error } = await db.from('purchase_order_items').update(patch).eq('id', it.id);
             if (error) throw new Error('Error al guardar artículos: ' + error.message);
         } else {
-            const { error } = await db.from('purchase_order_items').insert({ ...row, purchase_order_id: input.id });
+            const { error } = await db.from('purchase_order_items').insert({ ...row, line_total: priceLine(it).subtotal, purchase_order_id: input.id });
             if (error) throw new Error('Error al guardar artículos: ' + error.message);
         }
     }
@@ -361,6 +426,16 @@ function validatePurchaseFile(fileName: string, contentType: string, fileSize: n
 }
 
 export async function createPurchaseUploadAction(
+    poId: string,
+    fileName: string,
+    contentType: string,
+    fileSize: number,
+    kind: PurchaseFileKind,
+): Promise<{ path: string; token: string } | ActionError> {
+    try { return await createPurchaseUpload(poId, fileName, contentType, fileSize, kind); } catch (err) { return actionError(err); }
+}
+
+async function createPurchaseUpload(
     poId: string,
     fileName: string,
     contentType: string,
@@ -527,4 +602,303 @@ export async function deletePurchaseAttachmentAction(attachmentId: string) {
 
 export async function viewPurchasesAction() {
     return await requireCan('view');
+}
+
+// =============================================================================
+// Factura del proveedor (CFDI).
+//
+// El XML se sube directo a Storage y aquí se vuelve a leer desde ahí: lo que
+// se guarda (proveedor, artículos, totales, UUID, folio, fecha) sale de la
+// factura real, no de lo que mande el formulario. Al corregir una compra ya
+// capturada no se tocan su destino (notas generales, requisición, grupo) ni su
+// estado, y cada artículo conserva su nota de «para qué se requiere / proyecto».
+// =============================================================================
+export type PurchaseInvoiceInput = {
+    xml: UploadedPurchaseFile;
+    pdf?: UploadedPurchaseFile | null;
+    /** Destino por línea de la factura (alta con factura). */
+    lineNotes?: (string | null)[];
+};
+
+type Session = Awaited<ReturnType<typeof requireSession>>;
+type Db = ReturnType<typeof getActorSupabase>;
+
+function invoiceStagingFolder(employeeId: string) {
+    return `invoices/staging/${employeeId}/`;
+}
+
+function publicFileUrl(path: string) {
+    return supabase.storage.from('purchase_files').getPublicUrl(path).data.publicUrl;
+}
+
+function invoiceLabel(invoice: PurchaseInvoice) {
+    return `factura ${invoice.folio ? `${invoice.folio} ` : ''}(UUID ${invoice.uuid})`;
+}
+
+function invoiceFields(invoice: PurchaseInvoice, xmlUrl: string) {
+    return {
+        subtotal: invoice.subtotal,
+        vat_total: invoice.vat,
+        total: invoice.total,
+        invoice_uuid: invoice.uuid,
+        invoice_folio: invoice.folio,
+        invoice_date: invoice.date,
+        invoice_currency: invoice.currency,
+        invoice_exchange_rate: invoice.exchangeRate,
+        xml_url: xmlUrl,
+    };
+}
+
+async function readInvoiceFile(path: string): Promise<PurchaseInvoice> {
+    const { data, error } = await getServerSupabase().storage.from('purchase_files').download(path);
+    if (error || !data) throw new Error('No se pudo leer el XML de la factura: ' + storageErrorMessage(error?.message || 'archivo vacío.'));
+    return readPurchaseInvoice(await data.text());
+}
+
+async function assertInvoiceUnused(db: Db, uuid: string, exceptPoId?: string) {
+    const { data, error } = await db.from('purchase_orders').select('id, po_number, is_active').ilike('invoice_uuid', uuid);
+    if (error) throw new Error('No se pudo revisar si la factura ya está registrada: ' + error.message);
+    const other = (data || []).find((row) => row.id !== exceptPoId && row.is_active !== false);
+    if (other) throw new Error(`Esta factura ya está registrada en la compra ${other.po_number}.`);
+}
+
+/** Proveedor por RFC; si no existe se da de alta con los datos de la factura. */
+async function resolveInvoiceSupplier(db: Db, invoice: PurchaseInvoice) {
+    const { data: found, error } = await db.from('suppliers').select('id, name, business_name, is_active')
+        .ilike('rfc', invoice.supplierRfc).order('is_active', { ascending: false }).limit(1);
+    if (error) throw new Error('No se pudo buscar al proveedor: ' + error.message);
+    if (found && found.length > 0) {
+        return { id: found[0].id as string, name: (found[0].name || found[0].business_name) as string, created: false };
+    }
+    const { data: created, error: insErr } = await db.from('suppliers')
+        .insert({ rfc: invoice.supplierRfc, business_name: invoice.supplierName, fiscal_regime: invoice.supplierRegime })
+        .select('id, business_name').single();
+    if (insErr) throw new Error('No se pudo dar de alta al proveedor de la factura: ' + insErr.message);
+    revalidatePath('/suppliers');
+    return { id: created.id as string, name: created.business_name as string, created: true };
+}
+
+/** Sube la factura antes de que exista la compra (alta con factura). */
+export async function createPurchaseInvoiceUploadAction(
+    fileName: string,
+    contentType: string,
+    fileSize: number,
+): Promise<{ path: string; token: string } | ActionError> {
+    try { return await createPurchaseInvoiceUpload(fileName, contentType, fileSize); } catch (err) { return actionError(err); }
+}
+
+async function createPurchaseInvoiceUpload(
+    fileName: string,
+    contentType: string,
+    fileSize: number,
+): Promise<{ path: string; token: string }> {
+    const session = await requireCan('create');
+    validatePurchaseFile(fileName, contentType, fileSize, 'invoice');
+    if (!['xml', 'pdf'].includes(fileExtension(fileName))) {
+        throw new Error(`"${fileName}": la factura se sube en XML (y, si quieres, su PDF).`);
+    }
+    const path = `${invoiceStagingFolder(session.employeeId)}${Date.now()}-${safeStorageName(fileName)}`;
+    const { data, error } = await getServerSupabase().storage.from('purchase_files').createSignedUploadUrl(path);
+    if (error || !data?.token) {
+        throw new Error('No se pudo preparar la carga: ' + storageErrorMessage(error?.message || 'token no generado.'));
+    }
+    return { path, token: data.token };
+}
+
+async function createInvoicePurchase(
+    session: Session,
+    header: { notes?: string | null; supplier_quote_url?: string | null; purchase_group_id?: string | null },
+    files: PurchaseInvoiceInput,
+) {
+    const staging = invoiceStagingFolder(session.employeeId);
+    const staged = [files.xml, ...(files.pdf ? [files.pdf] : [])];
+    for (const f of staged) {
+        if (!f.path?.startsWith(staging) || f.path.includes('..')) throw new Error(`Ruta de archivo inválida: ${f.fileName}`);
+    }
+    if (fileExtension(files.xml.fileName) !== 'xml') throw new Error('Falta el XML de la factura.');
+
+    const storage = getServerSupabase().storage.from('purchase_files');
+    let invoice: PurchaseInvoice;
+    let db: Db;
+    let supplier: Awaited<ReturnType<typeof resolveInvoiceSupplier>>;
+    try {
+        invoice = await readInvoiceFile(files.xml.path);
+        db = getActorSupabase(session.employeeId, `Datos tomados de la ${invoiceLabel(invoice)}`);
+        await assertInvoiceUnused(db, invoice.uuid);
+        supplier = await resolveInvoiceSupplier(db, invoice);
+    } catch (err) {
+        // Factura que no sirve (repetida, no es CFDI…): no se queda en Storage.
+        await storage.remove(staged.map((f) => f.path));
+        throw err;
+    }
+
+    // La compra nace con su id para dejar la factura en su carpeta antes del alta.
+    const poId = randomUUID();
+    const folder = purchaseFolder(poId, 'invoice');
+    const moved: UploadedPurchaseFile[] = [];
+    let po: { po_number: string };
+    try {
+        for (const f of staged) {
+            const target = `${folder}${f.path.slice(staging.length)}`;
+            const { error } = await storage.move(f.path, target);
+            if (error) throw new Error(`No se pudo guardar "${f.fileName}": ${storageErrorMessage(error.message)}`);
+            moved.push({ ...f, path: target });
+        }
+        const xmlUrl = publicFileUrl(moved[0].path);
+        const pdfUrl = moved[1] ? publicFileUrl(moved[1].path) : null;
+
+        const { data, error: poErr } = await db
+            .from('purchase_orders')
+            .insert({
+                id: poId,
+                supplier_id: supplier.id,
+                status: 'Draft',
+                ...invoiceFields(invoice, xmlUrl),
+                invoice_url: pdfUrl || xmlUrl,
+                supplier_quote_url: header.supplier_quote_url?.trim() || null,
+                notes: header.notes?.trim() || null,
+                purchase_group_id: header.purchase_group_id ?? null,
+            })
+            .select('id, po_number')
+            .single();
+        if (poErr) throw new Error('Error al crear PO: ' + poErr.message);
+        po = data;
+
+        const notes = files.lineNotes || [];
+        const { error: itemsErr } = await db.from('purchase_order_items').insert(invoice.lines.map((line, i) => ({
+            purchase_order_id: poId,
+            description: line.description,
+            quantity: line.quantity,
+            unit_price: line.unit_price,
+            line_total: line.line_total,
+            notes: notes[i]?.trim() || null,
+        })));
+        const { error: attErr } = itemsErr ? { error: null } : await db
+            .from('purchase_order_attachments')
+            .insert(attachmentRows(poId, moved, 'invoice', session.employeeId));
+        if (itemsErr || attErr) {
+            await db.from('purchase_orders').delete().eq('id', poId);
+            throw new Error('Error al guardar la compra: ' + (itemsErr || attErr)!.message);
+        }
+    } catch (err) {
+        await storage.remove([...staged, ...moved].map((f) => f.path));
+        throw err;
+    }
+
+    return {
+        id: poId,
+        po_number: po.po_number as string,
+        supplier_id: supplier.id,
+        supplierName: supplier.name,
+        supplierCreated: supplier.created,
+        subtotal: invoice.subtotal,
+        vat_total: invoice.vat,
+        total: invoice.total,
+    };
+}
+
+/**
+ * Corrige una compra ya capturada con su factura real (XML y PDF ya subidos con
+ * createPurchaseUploadAction en la carpeta de la compra). Queda en el historial
+ * con el folio y UUID de la factura como motivo.
+ */
+export async function applyPurchaseInvoiceAction(poId: string, files: PurchaseInvoiceInput, reason?: string | null) {
+    try { return await applyPurchaseInvoice(poId, files, reason); } catch (err) { return actionError(err); }
+}
+
+async function applyPurchaseInvoice(poId: string, files: PurchaseInvoiceInput, reason?: string | null) {
+    const session = await requireCan('edit');
+    if (!poId) throw new Error('Falta el ID de la PO.');
+    const folder = purchaseFolder(poId, 'invoice');
+    const uploaded = [files.xml, ...(files.pdf ? [files.pdf] : [])];
+    for (const f of uploaded) {
+        if (!f.path?.startsWith(folder) || f.path.includes('..')) throw new Error(`Ruta de archivo inválida para esta orden: ${f.fileName}`);
+    }
+    if (fileExtension(files.xml.fileName) !== 'xml') throw new Error('Falta el XML de la factura.');
+
+    let invoice: PurchaseInvoice;
+    let db: Db;
+    let po: { id: string; invoice_url: string | null; total: number };
+    let supplier: Awaited<ReturnType<typeof resolveInvoiceSupplier>>;
+    try {
+        invoice = await readInvoiceFile(files.xml.path);
+        const extra = reason?.trim() ? `: ${reason.trim()}` : '';
+        db = getActorSupabase(session.employeeId, `Corrección con la ${invoiceLabel(invoice)}${extra}`);
+        const { data, error: poErr } = await db.from('purchase_orders').select('id, invoice_url, total').eq('id', poId).maybeSingle();
+        if (poErr || !data) throw new Error('La orden de compra no existe.');
+        po = data;
+        await assertInvoiceUnused(db, invoice.uuid, poId);
+        supplier = await resolveInvoiceSupplier(db, invoice);
+    } catch (err) {
+        // Factura que no sirve (repetida, no es CFDI…): no se queda en Storage.
+        await getServerSupabase().storage.from('purchase_files').remove(uploaded.map((f) => f.path));
+        throw err;
+    }
+
+    const { data: existing, error: exErr } = await db.from('purchase_order_items')
+        .select('id, description, quantity, notes').eq('purchase_order_id', poId).order('created_at');
+    if (exErr) throw new Error('Error al leer artículos: ' + exErr.message);
+    const current = (existing || []).map((row) => ({ ...row, quantity: Number(row.quantity) }));
+    const matches = matchInvoiceLines(current, invoice.lines);
+
+    const xmlUrl = publicFileUrl(files.xml.path);
+    const pdfUrl = files.pdf ? publicFileUrl(files.pdf.path) : null;
+    const { error: upErr } = await db.from('purchase_orders').update({
+        supplier_id: supplier.id,
+        ...invoiceFields(invoice, xmlUrl),
+        invoice_url: pdfUrl || po.invoice_url || xmlUrl,
+        updated_at: new Date().toISOString(),
+    }).eq('id', poId);
+    if (upErr) throw new Error('Error al actualizar la compra: ' + upErr.message);
+
+    const keep = new Set<string>();
+    for (const [i, line] of invoice.lines.entries()) {
+        const match = matches[i];
+        const row = {
+            description: line.description,
+            quantity: line.quantity,
+            unit_price: line.unit_price,
+            line_total: line.line_total,
+            notes: match.notes?.trim() || null,
+        };
+        if (match.itemId) {
+            keep.add(match.itemId);
+            const { error } = await db.from('purchase_order_items').update(row).eq('id', match.itemId);
+            if (error) throw new Error('Error al guardar artículos: ' + error.message);
+        } else {
+            const { error } = await db.from('purchase_order_items').insert({ ...row, purchase_order_id: poId });
+            if (error) throw new Error('Error al guardar artículos: ' + error.message);
+        }
+    }
+    const removed = current.map((row) => row.id as string).filter((id) => !keep.has(id));
+    if (removed.length) {
+        const { error } = await db.from('purchase_order_items').delete().in('id', removed);
+        if (error) throw new Error('Error al quitar artículos: ' + error.message);
+    }
+
+    const { error: attErr } = await db.from('purchase_order_attachments')
+        .insert(attachmentRows(poId, uploaded, 'invoice', session.employeeId));
+    if (attErr) throw new Error('Error al registrar la factura: ' + attErr.message);
+
+    const { data: items } = await db.from('purchase_order_items')
+        .select('id, description, quantity, unit_price, line_total, notes').eq('purchase_order_id', poId).order('created_at');
+
+    revalidatePath('/purchases');
+    revalidatePath(`/purchases/${poId}`);
+    return {
+        supplierId: supplier.id,
+        supplierName: supplier.name,
+        supplierCreated: supplier.created,
+        previousTotal: Number(po.total),
+        total: invoice.total,
+        removed: removed.length,
+        items: (items || []).map((it) => ({
+            id: it.id as string,
+            description: it.description as string,
+            quantity: Number(it.quantity),
+            unit_price: Number(it.unit_price),
+            line_total: Number(it.line_total),
+            notes: (it.notes as string | null) ?? null,
+        })),
+    };
 }

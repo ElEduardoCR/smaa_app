@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import PriceTaxToggle from "@/components/PriceTaxToggle";
 import { calculatePriceTotals, priceLine, priceWithoutVat } from "@/lib/pricing";
-import { updatePurchaseOrderAction, deletePurchaseOrderAction, addPurchaseAttachmentAction, deletePurchaseAttachmentAction } from "@/app/actions/purchases";
+import { updatePurchaseOrderAction, deletePurchaseOrderAction, addPurchaseAttachmentAction, deletePurchaseAttachmentAction, applyPurchaseInvoiceAction } from "@/app/actions/purchases";
 import { uploadPurchaseFiles } from "@/lib/purchaseUploads";
+import { matchInvoiceLines, normalizeRfc, readPurchaseInvoice, type LineMatch, type PurchaseInvoice } from "@/lib/purchaseInvoice";
 import EditHistory from "@/components/EditHistory";
 import { ArrowLeft, Save, Trash2, Loader2, AlertCircle, CheckCircle2, ExternalLink, Plus, ShoppingCart, Truck, Calendar, FileText, Receipt, FileCheck, Paperclip, X, Upload, Layers, Camera, FilePlus } from "lucide-react";
 import clsx from "clsx";
@@ -27,6 +28,10 @@ type PO = {
     supplier_id: string | null;
     supplier_quote_url: string | null;
     invoice_url: string | null;
+    xml_url: string | null;
+    invoice_uuid: string | null;
+    invoice_folio: string | null;
+    invoice_currency: string | null;
     evidence_photo_url: string | null;
     invoice_date: string | null;
     notes: string | null;
@@ -54,6 +59,12 @@ const STATUS_OPTIONS = [
 ] as const;
 
 type StatusValue = (typeof STATUS_OPTIONS)[number]['value'];
+
+// Factura del proveedor leída en el navegador, antes de aplicarla.
+type InvoiceDraft = { xml: File; pdf: File | null; data: PurchaseInvoice; matches: LineMatch[] };
+
+const money = (amount: number) => (amount || 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+const isInvoiceFile = (f: File) => /\.(xml|pdf)$/i.test(f.name);
 
 export default function PurchaseOrderEditClient({
     po,
@@ -91,6 +102,59 @@ export default function PurchaseOrderEditClient({
     const [uploadingAtt, setUploadingAtt] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+    // Factura del proveedor: vista previa y corrección de la compra.
+    const [invoiceDraft, setInvoiceDraft] = useState<InvoiceDraft | null>(null);
+    const [invoiceReason, setInvoiceReason] = useState("");
+    const [invoiceError, setInvoiceError] = useState<string | null>(null);
+    const [applyingInvoice, setApplyingInvoice] = useState(false);
+    const invoiceInputRef = useRef<HTMLInputElement | null>(null);
+    // Con factura se muestran sus importes hasta que cambien cantidades o precios.
+    const [amountsDirty, setAmountsDirty] = useState(false);
+
+    const startInvoice = async (files: File[]) => {
+        setInvoiceError(null);
+        const xml = files.find((f) => /\.xml$/i.test(f.name));
+        const pdf = files.find((f) => /\.pdf$/i.test(f.name)) || null;
+        if (!xml) {
+            setInvoiceError("Falta el XML de la factura: de ahí salen los datos. Puedes elegir el XML y el PDF juntos.");
+            return;
+        }
+        try {
+            const data = readPurchaseInvoice(await xml.text());
+            const saved = initialItems.map((it) => ({ id: it.id, description: it.description, quantity: Number(it.quantity), notes: it.notes ?? null }));
+            setInvoiceDraft({ xml, pdf, data, matches: matchInvoiceLines(saved, data.lines) });
+        } catch (e: any) {
+            setInvoiceError(e.message || "No se pudo leer el XML de la factura.");
+        }
+    };
+
+    const applyInvoice = async () => {
+        if (!invoiceDraft) return;
+        setApplyingInvoice(true);
+        setInvoiceError(null);
+        try {
+            const files = await uploadPurchaseFiles(po.id, [invoiceDraft.xml, ...(invoiceDraft.pdf ? [invoiceDraft.pdf] : [])], 'invoice');
+            const result = await applyPurchaseInvoiceAction(po.id, { xml: files[0], pdf: files[1] || null }, invoiceReason);
+            if ('error' in result) throw new Error(result.error);
+            setItems(result.items);
+            setSupplierId(result.supplierId);
+            setAmountsDirty(false);
+            setInvoiceDraft(null);
+            setInvoiceReason("");
+            setMsg({
+                type: 'success',
+                text: `Compra corregida con la factura${result.supplierCreated ? ` (se dio de alta al proveedor ${result.supplierName})` : ''}. El cambio quedó en el historial.`,
+            });
+            setHistoryKey((k) => k + 1);
+            await loadAttachments();
+            router.refresh();
+        } catch (e: any) {
+            setInvoiceError(e.message || "No se pudo aplicar la factura.");
+        } finally {
+            setApplyingInvoice(false);
+        }
+    };
+
     const loadAttachments = async () => {
         setLoadingAttachments(true);
         const { data, error } = await supabase
@@ -109,8 +173,17 @@ export default function PurchaseOrderEditClient({
 
     useEffect(() => { loadAttachments(); }, [po.id]);
 
+    // Un XML de factura no se guarda nada más como adjunto: corrige la compra (con vista previa).
+    const pendingIsInvoice = pendingKind === 'invoice' && pendingFiles.some((f) => /\.xml$/i.test(f.name)) && pendingFiles.every(isInvoiceFile);
+
     const handleUploadAttachments = async () => {
         if (pendingFiles.length === 0) return;
+        if (pendingIsInvoice) {
+            const files = pendingFiles;
+            setPendingFiles([]);
+            await startInvoice(files);
+            return;
+        }
         setUploadingAtt(true);
         try {
             // Suben directo a Storage; al servidor sólo van las rutas.
@@ -139,10 +212,16 @@ export default function PurchaseOrderEditClient({
     const evidenceCount = attachments.filter((a) => a.kind === 'evidence').length;
     const otherCount = attachments.filter((a) => a.kind === 'other').length;
 
-    // Recalcular totales cuando cambian items
-    const { subtotal, vat: vatTotal, total } = calculatePriceTotals(items);
+    // Recalcular totales cuando cambian items. Con factura y sin cambios de
+    // cantidades o precios, se muestran los de la factura (IVA real, retenciones).
+    const computedTotals = calculatePriceTotals(items);
+    const showInvoiceTotals = !!po.invoice_uuid && !amountsDirty;
+    const subtotal = showInvoiceTotals ? Number(po.subtotal) : computedTotals.subtotal;
+    const vatTotal = showInvoiceTotals ? Number(po.vat_total) : computedTotals.vat;
+    const total = showInvoiceTotals ? Number(po.total) : computedTotals.total;
 
     const updateItem = (idx: number, patch: Partial<Item>) => {
+        if ('quantity' in patch || 'unit_price' in patch || 'price_includes_vat' in patch) setAmountsDirty(true);
         setItems((prev) => prev.map((it, i) => {
             if (i !== idx) return it;
             const merged = { ...it, ...patch };
@@ -152,10 +231,12 @@ export default function PurchaseOrderEditClient({
     };
 
     const removeItem = (idx: number) => {
+        setAmountsDirty(true);
         setItems((prev) => prev.filter((_, i) => i !== idx));
     };
 
     const addItem = () => {
+        setAmountsDirty(true);
         setItems((prev) => [...prev, { id: "_new_" + Date.now(), description: "", quantity: 1, unit_price: 0, line_total: 0 }]);
     };
 
@@ -196,6 +277,7 @@ export default function PurchaseOrderEditClient({
             });
             setMsg({ type: 'success', text: "Orden actualizada. El cambio quedó en el historial." });
             setReason("");
+            setAmountsDirty(false);
             setHistoryKey((k) => k + 1);
             router.refresh();
         } catch (ex: any) {
@@ -326,6 +408,141 @@ export default function PurchaseOrderEditClient({
                                 {STATUS_OPTIONS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
                             </select>
                         </div>
+                    </div>
+
+                    {/* Factura del proveedor: corrige la compra con lo que dice la factura real */}
+                    <div className={cn("bg-neutral-800/40 border rounded-2xl p-4", po.invoice_uuid ? "border-emerald-500/30" : "border-neutral-700/50")}>
+                        <div className="flex items-start justify-between gap-3 flex-wrap">
+                            <div className="min-w-0">
+                                <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                                    <Receipt className="w-3.5 h-3.5" /> Factura del proveedor
+                                </p>
+                                {po.invoice_uuid ? (
+                                    <>
+                                        <p className="text-sm text-white font-medium">
+                                            Factura {po.invoice_folio || "sin folio"}
+                                            {po.invoice_date && <span className="text-neutral-400 font-normal"> · {new Date(po.invoice_date).toLocaleDateString('es-MX', { dateStyle: 'medium' })}</span>}
+                                            {po.invoice_currency && po.invoice_currency !== 'MXN' && <span className="text-amber-300 font-normal"> · en {po.invoice_currency}</span>}
+                                        </p>
+                                        <p className="text-[11px] text-neutral-500 font-mono break-all">UUID {po.invoice_uuid}</p>
+                                        <div className="flex flex-wrap gap-2 mt-2">
+                                            {po.xml_url && (
+                                                <a href={po.xml_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs bg-neutral-900/60 hover:bg-neutral-800 border border-neutral-700 px-3 py-1.5 rounded-lg text-neutral-200">
+                                                    <FileText className="w-3.5 h-3.5 text-emerald-400" /> XML <ExternalLink className="w-3 h-3 text-neutral-500" />
+                                                </a>
+                                            )}
+                                            {po.invoice_url && po.invoice_url !== po.xml_url && (
+                                                <a href={po.invoice_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs bg-neutral-900/60 hover:bg-neutral-800 border border-neutral-700 px-3 py-1.5 rounded-lg text-neutral-200">
+                                                    <FileText className="w-3.5 h-3.5 text-rose-400" /> PDF <ExternalLink className="w-3 h-3 text-neutral-500" />
+                                                </a>
+                                            )}
+                                        </div>
+                                    </>
+                                ) : (
+                                    <p className="text-xs text-neutral-400 max-w-xl">
+                                        Todavía sin factura. Al subir su XML, la compra se corrige con lo que dice la factura real: proveedor, artículos, precios, IVA y total. Se conserva para qué se requiere cada artículo.
+                                    </p>
+                                )}
+                            </div>
+                            {canEdit && !invoiceDraft && (
+                                <button type="button" onClick={() => invoiceInputRef.current?.click()}
+                                    className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-emerald-200 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-2 rounded-lg border border-emerald-500/30">
+                                    <Upload className="w-3.5 h-3.5" /> {po.invoice_uuid ? "Subir otra factura" : "Subir factura (XML y PDF)"}
+                                </button>
+                            )}
+                            {canEdit && (
+                                <input ref={invoiceInputRef} type="file" multiple accept=".xml,.pdf,text/xml,application/xml,application/pdf" className="hidden"
+                                    onChange={(e) => { if (e.target.files) startInvoice(Array.from(e.target.files)); e.target.value = ""; }} />
+                            )}
+                        </div>
+                        {invoiceError && <p role="alert" className="text-xs text-red-300 mt-2">{invoiceError}</p>}
+
+                        {invoiceDraft && (() => {
+                            const d = invoiceDraft.data;
+                            const matchedIds = new Set(invoiceDraft.matches.map((m) => m.itemId).filter(Boolean));
+                            const removedItems = initialItems.filter((it) => !matchedIds.has(it.id));
+                            const knownSupplier = suppliers.some((s) => normalizeRfc(s.rfc) === d.supplierRfc);
+                            const supplierChanges = normalizeRfc(po.supplier?.rfc) !== d.supplierRfc;
+                            return (
+                                <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+                                    <div>
+                                        <p className="text-sm font-semibold text-white flex items-center gap-2">
+                                            <FileCheck className="w-4 h-4 text-emerald-300" /> Así quedaría la compra con la factura {d.folio || ""}
+                                        </p>
+                                        <p className="text-[11px] text-neutral-500 mt-0.5 break-all">
+                                            UUID {d.uuid}{d.date ? ` · ${new Date(d.date).toLocaleDateString('es-MX', { dateStyle: 'medium' })}` : ""}
+                                            {d.receiverName || d.receiverRfc ? ` · a nombre de ${d.receiverName || ""} ${d.receiverRfc ? `(${d.receiverRfc})` : ""}` : ""}
+                                        </p>
+                                    </div>
+                                    <p className="text-xs text-neutral-300">
+                                        <span className="text-neutral-500">Proveedor: </span>
+                                        {supplierChanges && <>{po.supplier?.business_name || "sin proveedor"} → </>}
+                                        <strong className="text-white">{d.supplierName}</strong> ({d.supplierRfc})
+                                        {!knownSupplier && <span className="text-amber-300"> · nuevo: se da de alta</span>}
+                                    </p>
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-xs">
+                                            <thead>
+                                                <tr className="text-[10px] uppercase tracking-wider text-neutral-500">
+                                                    <th className="text-left font-semibold py-1">Artículo de la factura</th>
+                                                    <th className="text-right font-semibold py-1 px-2">Cant.</th>
+                                                    <th className="text-right font-semibold py-1 px-2">P. unit.</th>
+                                                    <th className="text-right font-semibold py-1 px-2">Importe</th>
+                                                    <th className="text-left font-semibold py-1 pl-3">Para qué / proyecto</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-neutral-700/40">
+                                                {d.lines.map((line, i) => {
+                                                    const match = invoiceDraft.matches[i];
+                                                    const before = match?.itemId ? initialItems.find((it) => it.id === match.itemId) : null;
+                                                    return (
+                                                        <tr key={i} className="align-top">
+                                                            <td className="py-1.5 pr-2 text-neutral-200">
+                                                                {line.description}
+                                                                {before
+                                                                    ? (before.description !== line.description && <span className="block text-[10px] text-neutral-500">antes: {before.description}</span>)
+                                                                    : <span className="block text-[10px] text-sky-300">línea nueva</span>}
+                                                            </td>
+                                                            <td className="py-1.5 px-2 text-right tabular-nums text-neutral-300">{line.quantity}</td>
+                                                            <td className="py-1.5 px-2 text-right tabular-nums text-neutral-300">{money(line.unit_price)}</td>
+                                                            <td className="py-1.5 px-2 text-right tabular-nums text-white">{money(line.line_total)}</td>
+                                                            <td className="py-1.5 pl-3 text-neutral-300">{match?.notes || <span className="text-neutral-600">—</span>}</td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    {removedItems.length > 0 && (
+                                        <p className="text-xs text-amber-300">Se quitan de la compra: {removedItems.map((it) => it.description).join(" · ")}</p>
+                                    )}
+                                    <p className="text-xs text-neutral-300 tabular-nums">
+                                        Total: {money(Number(po.total))} → <strong className="text-emerald-300">{money(d.total)}</strong>
+                                        <span className="text-neutral-500"> (subtotal {money(d.subtotal)}, IVA {money(d.vat)}{d.retentions > 0 ? `, retenciones ${money(d.retentions)}` : ""})</span>
+                                    </p>
+                                    {d.warnings.map((w) => (
+                                        <p key={w} className="text-xs text-amber-300 flex items-start gap-1.5"><AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" /> {w}</p>
+                                    ))}
+                                    <p className="text-[11px] text-neutral-500">
+                                        No cambian el estado, las notas ni la requisición de la compra. El cambio queda en el historial con el folio y UUID de la factura.
+                                        Si tienes cambios sin guardar en esta página, guárdalos antes.
+                                    </p>
+                                    <input value={invoiceReason} onChange={(e) => setInvoiceReason(e.target.value)} placeholder="Motivo (opcional), p. ej. precio final del proveedor"
+                                        className="w-full bg-neutral-900/50 border border-neutral-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+                                    <div className="flex justify-end gap-2 flex-wrap">
+                                        <button type="button" onClick={() => setInvoiceDraft(null)} disabled={applyingInvoice}
+                                            className="text-sm text-neutral-300 hover:text-white bg-neutral-800 hover:bg-neutral-700 px-4 py-2 rounded-xl border border-neutral-700 disabled:opacity-50">
+                                            Cancelar
+                                        </button>
+                                        <button type="button" onClick={applyInvoice} disabled={applyingInvoice}
+                                            className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-500 px-4 py-2 rounded-xl disabled:opacity-50">
+                                            {applyingInvoice ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                                            Corregir con la factura
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </div>
 
                     {/* Evidencia adjunta (multi-archivo) */}
@@ -468,7 +685,9 @@ export default function PurchaseOrderEditClient({
                                     className="w-full inline-flex items-center justify-center gap-1.5 text-xs text-white bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 px-3 py-2 rounded-lg border border-emerald-500/30"
                                 >
                                     {uploadingAtt ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                                    Subir {pendingFiles.length} archivo{pendingFiles.length === 1 ? "" : "s"}
+                                    {pendingIsInvoice
+                                        ? "Revisar la factura antes de corregir la compra"
+                                        : `Subir ${pendingFiles.length} archivo${pendingFiles.length === 1 ? "" : "s"}`}
                                 </button>
                             </div>
                         )}
@@ -567,7 +786,7 @@ export default function PurchaseOrderEditClient({
                     <div className="bg-neutral-800/40 border border-neutral-700/50 rounded-2xl p-4">
                         <div className="max-w-xs ml-auto space-y-2 text-sm">
                             <div className="flex justify-between"><span className="text-neutral-400">Subtotal</span><span className="text-white font-medium tabular-nums">${subtotal.toFixed(2)}</span></div>
-                            <div className="flex justify-between"><span className="text-neutral-400">IVA (16%)</span><span className="text-white font-medium tabular-nums">${vatTotal.toFixed(2)}</span></div>
+                            <div className="flex justify-between"><span className="text-neutral-400">{showInvoiceTotals ? "IVA (de la factura)" : "IVA (16%)"}</span><span className="text-white font-medium tabular-nums">${vatTotal.toFixed(2)}</span></div>
                             <div className="border-t border-neutral-700 pt-2 flex justify-between text-base"><span className="text-white font-bold">Total</span><span className="text-emerald-400 font-bold tabular-nums">${total.toFixed(2)}</span></div>
                         </div>
                     </div>

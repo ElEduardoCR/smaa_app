@@ -299,6 +299,26 @@ async function handleStorage(req, res, p) {
         return send(res, 200, deleted);
     }
 
+    // POST /object/move { bucketId, sourceKey, destinationKey } (como supabase/storage)
+    if (parts[1] === 'move' && parts.length === 2 && method === 'POST') {
+        const { bucketId, sourceKey, destinationKey } = JSON.parse((await readBody(req)).toString() || '{}');
+        if (!isValidKey(destinationKey || '')) return storageError(res, req, 400, 'InvalidKey', `Invalid key: ${destinationKey}`);
+        try {
+            const moved = await asRole(claims, async (c) => (await c.query(
+                'UPDATE storage.objects SET name = $3 WHERE bucket_id = $1 AND name = $2 RETURNING id',
+                [bucketId, sourceKey, destinationKey])).rows);
+            if (!moved[0]) return storageError(res, req, 404, 'not_found', 'Object not found');
+        } catch (e) {
+            if (e.code === '23505') return storageError(res, req, 409, 'Duplicate', 'The resource already exists');
+            if (e.code === '42501') return storageError(res, req, 403, 'Unauthorized', 'new row violates row-level security policy');
+            return storageError(res, req, 500, 'internal', e.message);
+        }
+        const to = filePath(bucketId, destinationKey);
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.renameSync(filePath(bucketId, sourceKey), to);
+        return send(res, 200, { message: 'Successfully moved' });
+    }
+
     if ((method === 'POST' || method === 'PUT') && parts.length >= 3) {
         const [bucketId, ...rest] = parts.slice(1);
         const upsert = method === 'PUT' || req.headers['x-upsert'] === 'true';

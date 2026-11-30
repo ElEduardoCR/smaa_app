@@ -1,135 +1,109 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls, Environment, Grid } from "@react-three/drei";
+// Visor de modelos STEP / IGES.
+//
+// Lo que lo trababa antes: el archivo se leía con OpenCascade (WebAssembly
+// síncrono) en el hilo de la pantalla, cada modelo se procesaba dos veces
+// (y otra vez al tocar "auto-rotar" o "pantalla completa") y la escena se
+// dibujaba sin parar con sombras, ambiente HDR descargado de internet y una
+// malla por pieza. Ahora la lectura va en un Web Worker (/occt-worker.js) que
+// junta todo en una sola malla, el resultado se guarda para reabrir al
+// instante, y el lienzo sólo se redibuja cuando el usuario lo mueve.
+
+import { useEffect, useMemo, useState } from "react";
+import { Canvas } from "@react-three/fiber";
+import { OrbitControls, Grid } from "@react-three/drei";
 import * as THREE from "three";
 import { Maximize2, Minimize2, X, RefreshCw, Loader2, Cpu, Move3d } from "lucide-react";
 import clsx from "clsx";
 
-// Use `any` for the R3F intrinsic element types so we don't have to fight React 19's
-// stricter namespace. The runtime is what matters; types here are decorative.
-type AnyProps = any;
-const Group: any = "group";
+// Elementos de R3F como `any`: los tipos de R3F chocan con los de React 19.
 const Mesh: any = "mesh";
-const BoxGeometry: any = "boxGeometry";
 const MeshStandardMaterial: any = "meshStandardMaterial";
 const Color: any = "color";
 const AmbientLight: any = "ambientLight";
+const HemisphereLight: any = "hemisphereLight";
 const DirectionalLight: any = "directionalLight";
 
-// Convert STEP / IGES → Three.js BufferGeometry using occt-import-js.
-type PartProps = { fileUrl: string; autoRotate: boolean; onLoaded?: (triCount: number) => void; onError?: (msg: string) => void };
-function StepPart({ fileUrl, autoRotate, onLoaded, onError }: PartProps) {
-    const groupRef = useRef<THREE.Group>(null);
-    const [geometries, setGeometries] = useState<THREE.BufferGeometry[] | null>(null);
+type ParsedModel = {
+    positions: Float32Array;
+    normals: Float32Array | null;
+    indices: Uint32Array;
+    triangles: number;
+    bytes: number;
+};
 
-    useFrame((_state: any, dt: number) => {
-        if (groupRef.current && autoRotate) {
-            groupRef.current.rotation.y += dt * 0.4;
-        }
-    });
+// Modelos ya leídos en esta pestaña (los últimos tres).
+const MODEL_CACHE = new Map<string, ParsedModel>();
+const CACHE_LIMIT = 3;
 
-    useEffect(() => {
-        let cancelled = false;
-        (async () => {
-            try {
-                const mod: any = await import("occt-import-js");
-                // occt-import-js loads its WASM at runtime. By default it tries to fetch it
-                // from `/_next/static/chunks/occt-import-js.wasm` which doesn't exist because
-                // Next/Turbopack doesn't bundle it. We copied the .wasm to /public so we can
-                // tell the loader to fetch it from there.
-                const occt = await mod.default({
-                    locateFile: (path: string) => {
-                        if (path.endsWith(".wasm")) {
-                            return `${window.location.origin}/occt-import-js.wasm`;
-                        }
-                        return path;
-                    },
-                });
-                const res = await fetch(fileUrl);
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const buf = new Uint8Array(await res.arrayBuffer());
-
-                // The API returns: { success, root, meshes: [...] } — NOT a flat array.
-                const fileName = (fileUrl || "").toLowerCase();
-                const isIges = fileName.endsWith(".igs") || fileName.endsWith(".iges");
-                const result = isIges ? occt.ReadIgesFile(buf, null) : occt.ReadStepFile(buf, null);
-                if (!result) throw new Error("El archivo no se pudo leer (resultado nulo).");
-                if (result.success === false) {
-                    throw new Error("OpenCascade no pudo parsear el archivo.");
-                }
-                const meshes: any[] = result.meshes || [];
-                if (meshes.length === 0) {
-                    throw new Error("STEP/IGES sin geometría.");
-                }
-
-                const geos: THREE.BufferGeometry[] = [];
-                let totalTris = 0;
-                for (const mesh of meshes) {
-                    const positions = mesh.attributes?.position?.array;
-                    const normals = mesh.attributes?.normal?.array;
-                    const indices = mesh.index?.array;
-                    if (!positions || !indices) continue;
-                    const g = new THREE.BufferGeometry();
-                    g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-                    if (normals) {
-                        g.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-                    } else {
-                        g.computeVertexNormals();
-                    }
-                    g.setIndex(new THREE.Uint32BufferAttribute(indices, 1));
-                    geos.push(g);
-                    totalTris += indices.length / 3;
-                }
-                if (geos.length === 0) throw new Error("STEP sin triángulos extraíbles.");
-                if (cancelled) return;
-                setGeometries(geos);
-                onLoaded?.(totalTris);
-            } catch (e: any) {
-                if (!cancelled) onError?.(e?.message || "No se pudo leer el archivo STEP/IGES.");
-            }
-        })();
-        return () => { cancelled = true; };
-    }, [fileUrl, onLoaded, onError]);
-
-    if (!geometries) return null;
-
-    return (
-        <Group ref={groupRef}>
-            {geometries.map((g, i) => (
-                <Mesh key={i} geometry={g} castShadow receiveShadow>
-                    <MeshStandardMaterial
-                        color="#cbd5e1"
-                        metalness={0.45}
-                        roughness={0.45}
-                        envMapIntensity={0.7}
-                    />
-                </Mesh>
-            ))}
-        </Group>
-    );
+function remember(url: string, model: ParsedModel) {
+    MODEL_CACHE.delete(url);
+    MODEL_CACHE.set(url, model);
+    while (MODEL_CACHE.size > CACHE_LIMIT) {
+        const oldest = MODEL_CACHE.keys().next().value;
+        if (oldest === undefined) break;
+        MODEL_CACHE.delete(oldest);
+    }
 }
 
-// Center & scale a group of children to fit in a unit box
-function FitOnLoad({ children }: { children: any }) {
-    const ref = useRef<THREE.Group>(null);
-    const { camera } = useThree() as any;
+function formatOf(url: string): "step" | "iges" {
+    const path = url.split("?")[0].toLowerCase();
+    return path.endsWith(".igs") || path.endsWith(".iges") ? "iges" : "step";
+}
+
+const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+
+/** Lee el modelo en un Web Worker. Al cerrar el visor se cancela y se libera la memoria de OpenCascade. */
+function useStepModel(fileUrl: string) {
+    const [model, setModel] = useState<ParsedModel | null>(() => MODEL_CACHE.get(fileUrl) ?? null);
+    const [stage, setStage] = useState<{ step: "downloading" | "parsing"; bytes: number }>({ step: "downloading", bytes: 0 });
+    const [error, setError] = useState<string | null>(null);
+
     useEffect(() => {
-        if (!ref.current) return;
-        const box = new THREE.Box3().setFromObject(ref.current);
-        if (box.isEmpty()) return;
-        const size = box.getSize(new THREE.Vector3());
-        const center = box.getCenter(new THREE.Vector3());
-        const max = Math.max(size.x, size.y, size.z) || 1;
-        const dist = max * 1.8;
-        (camera as any).position.set(center.x + dist, center.y + dist * 0.7, center.z + dist);
-        (camera as any).lookAt(center);
-        (camera as any).near = Math.max(0.01, dist / 1000);
-        (camera as any).far = dist * 50;
-        (camera as any).updateProjectionMatrix();
-    }, [children]);
-    return <Group ref={ref}>{children}</Group>;
+        if (MODEL_CACHE.has(fileUrl)) return;
+        const worker = new Worker("/occt-worker.js");
+        let bytes = 0;
+        worker.onmessage = (event: MessageEvent) => {
+            const data = event.data || {};
+            if (data.stage) {
+                bytes = data.bytes || 0;
+                setStage({ step: data.stage, bytes });
+                return;
+            }
+            worker.terminate();
+            if (data.error) {
+                setError(data.error);
+                return;
+            }
+            const parsed: ParsedModel = { positions: data.positions, normals: data.normals, indices: data.indices, triangles: data.triangles, bytes };
+            remember(fileUrl, parsed);
+            setModel(parsed);
+        };
+        worker.onerror = (event: ErrorEvent) => {
+            worker.terminate();
+            setError(event.message || "No se pudo leer el modelo.");
+        };
+        worker.postMessage({ url: fileUrl, format: formatOf(fileUrl) });
+        return () => worker.terminate();
+    }, [fileUrl]);
+
+    return { model, stage, error };
+}
+
+function useGeometry(model: ParsedModel | null) {
+    const geometry = useMemo(() => {
+        if (!model) return null;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.BufferAttribute(model.positions, 3));
+        if (model.normals) g.setAttribute("normal", new THREE.BufferAttribute(model.normals, 3));
+        g.setIndex(new THREE.BufferAttribute(model.indices, 1));
+        if (!model.normals) g.computeVertexNormals();
+        g.computeBoundingBox();
+        return g;
+    }, [model]);
+    useEffect(() => () => geometry?.dispose(), [geometry]);
+    return geometry;
 }
 
 type Props = {
@@ -138,12 +112,26 @@ type Props = {
     onClose?: () => void;
 };
 
-export default function StepViewer({ fileUrl, fileName, onClose }: Props) {
-    const [loading, setLoading] = useState(true);
-    const [autoRotate, setAutoRotate] = useState(true);
+export default function StepViewer(props: Props) {
+    // Otro archivo = otro visor: el estado no se arrastra entre modelos.
+    return <StepViewerPanel key={props.fileUrl} {...props} />;
+}
+
+function StepViewerPanel({ fileUrl, fileName, onClose }: Props) {
+    const { model, stage, error } = useStepModel(fileUrl);
+    const geometry = useGeometry(model);
+    const [autoRotate, setAutoRotate] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
-    const [triCount, setTriCount] = useState(0);
-    const [err, setErr] = useState<string | null>(null);
+
+    const frame = useMemo(() => {
+        const box = geometry?.boundingBox;
+        if (!box) return null;
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const radius = Math.max(size.length() / 2, 1e-3);
+        const cell = Math.pow(10, Math.floor(Math.log10(radius / 2)));
+        return { size, center, radius, cell };
+    }, [geometry]);
 
     return (
         <div
@@ -158,13 +146,13 @@ export default function StepViewer({ fileUrl, fileName, onClose }: Props) {
                 <span className="text-neutral-200 truncate flex-1 font-medium" title={fileName || fileUrl}>
                     {fileName || "Modelo 3D"}
                 </span>
-                {triCount > 0 && (
+                {model && (
                     <span className="text-[10px] text-neutral-500 hidden sm:inline">
-                        {triCount.toLocaleString()} triángulos
+                        {model.triangles.toLocaleString("es-MX")} triángulos{model.bytes ? ` · ${megabytes(model.bytes)}` : ""}
                     </span>
                 )}
                 <button
-                    onClick={() => setAutoRotate(r => !r)}
+                    onClick={() => setAutoRotate((r) => !r)}
                     className={clsx(
                         "p-1.5 rounded-lg transition-colors",
                         autoRotate ? "bg-cyan-500/20 text-cyan-300" : "hover:bg-neutral-700 text-neutral-300"
@@ -174,7 +162,7 @@ export default function StepViewer({ fileUrl, fileName, onClose }: Props) {
                     <RefreshCw className="w-4 h-4" />
                 </button>
                 <button
-                    onClick={() => setIsFullscreen(f => !f)}
+                    onClick={() => setIsFullscreen((f) => !f)}
                     className="p-1.5 rounded-lg hover:bg-neutral-700 text-neutral-300 transition-colors"
                     title="Pantalla completa"
                 >
@@ -189,79 +177,77 @@ export default function StepViewer({ fileUrl, fileName, onClose }: Props) {
 
             {/* Canvas */}
             <div className="relative flex-1 bg-gradient-to-br from-neutral-900 to-neutral-950 min-h-0">
-                {(loading || err) && (
+                {(!geometry || error) && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center text-neutral-400 z-10 pointer-events-none">
-                        {err ? (
+                        {error ? (
                             <>
                                 <X className="w-7 h-7 text-red-400 mb-2" />
-                                <span className="text-xs text-red-300 max-w-md text-center px-4">{err}</span>
+                                <span className="text-xs text-red-300 max-w-md text-center px-4">{error}</span>
                             </>
                         ) : (
                             <>
                                 <Loader2 className="w-7 h-7 animate-spin text-cyan-400 mb-2" />
-                                <span className="text-xs">Procesando geometría…</span>
+                                <span className="text-xs">
+                                    {stage.step === "downloading" ? "Descargando modelo…" : `Procesando geometría${stage.bytes ? ` (${megabytes(stage.bytes)})` : ""}…`}
+                                </span>
+                                <span className="text-[10px] text-neutral-500 mt-1">Puedes seguir usando la página mientras tanto.</span>
                             </>
                         )}
                     </div>
                 )}
-                <div className="absolute top-2 left-2 z-10 text-[10px] text-neutral-500 bg-neutral-900/70 backdrop-blur px-2 py-1 rounded-lg border border-neutral-700/50 pointer-events-none flex items-center gap-1">
-                    <Move3d className="w-3 h-3" /> Arrastra · Rueda zoom · Doble-click para centrar
-                </div>
-                <Canvas
-                    shadows
-                    dpr={[1, 2]}
-                    camera={{ position: [3, 2.5, 3], fov: 45 }}
-                    gl={{ antialias: true, preserveDrawingBuffer: true }}
-                >
-                    <Color attach="background" args={["#0a0a0a"]} />
-                    <AmbientLight intensity={0.5} />
-                    <DirectionalLight
-                        position={[5, 8, 5]}
-                        intensity={1.2}
-                        castShadow
-                        shadow-mapSize-width={1024}
-                        shadow-mapSize-height={1024}
-                    />
-                    <DirectionalLight position={[-5, 3, -5]} intensity={0.4} color="#7dd3fc" />
-
-                    <Suspense fallback={null}>
-                        <FitOnLoad>
-                            <StepPart
-                                fileUrl={fileUrl}
-                                autoRotate={autoRotate}
-                                onLoaded={() => setLoading(false)}
-                                onError={(m) => { setErr(m); setLoading(false); }}
+                {geometry && frame && !error && (
+                    <>
+                        <div className="absolute top-2 left-2 z-10 text-[10px] text-neutral-500 bg-neutral-900/70 backdrop-blur px-2 py-1 rounded-lg border border-neutral-700/50 pointer-events-none flex items-center gap-1">
+                            <Move3d className="w-3 h-3" /> Arrastra para girar · rueda para zoom · clic derecho para mover
+                        </div>
+                        <Canvas
+                            frameloop={autoRotate ? "always" : "demand"}
+                            dpr={[1, 1.5]}
+                            camera={{
+                                position: [frame.radius * 1.9, frame.radius * 1.4, frame.radius * 1.9],
+                                fov: 45,
+                                near: frame.radius / 200,
+                                far: frame.radius * 60,
+                            }}
+                            gl={{ antialias: true, powerPreference: "high-performance" }}
+                        >
+                            <Color attach="background" args={["#0a0a0a"]} />
+                            <AmbientLight intensity={0.45} />
+                            <HemisphereLight args={["#e2e8f0", "#1e293b", 0.7]} />
+                            <DirectionalLight position={[frame.radius * 2, frame.radius * 3, frame.radius * 2]} intensity={1.1} />
+                            <DirectionalLight position={[-frame.radius * 2, frame.radius, -frame.radius * 2]} intensity={0.35} color="#7dd3fc" />
+                            {/* El modelo se dibuja centrado en el origen, que es adonde mira la cámara. */}
+                            <Mesh geometry={geometry} position={[-frame.center.x, -frame.center.y, -frame.center.z]}>
+                                <MeshStandardMaterial color="#cbd5e1" metalness={0.15} roughness={0.55} />
+                            </Mesh>
+                            <Grid
+                                args={[frame.radius * 6, frame.radius * 6]}
+                                cellSize={frame.cell}
+                                cellThickness={0.5}
+                                cellColor="#334155"
+                                sectionSize={frame.cell * 5}
+                                sectionThickness={1}
+                                sectionColor="#475569"
+                                fadeDistance={frame.radius * 8}
+                                fadeStrength={1}
+                                infiniteGrid
+                                position={[0, -frame.size.y / 2 - frame.radius * 0.001, 0]}
                             />
-                        </FitOnLoad>
-                        <Environment preset="city" />
-                    </Suspense>
-
-                    <Grid
-                        args={[20, 20]}
-                        cellSize={0.5}
-                        cellThickness={0.5}
-                        cellColor="#334155"
-                        sectionSize={2.5}
-                        sectionThickness={1}
-                        sectionColor="#475569"
-                        fadeDistance={20}
-                        fadeStrength={1}
-                        infiniteGrid
-                        position={[0, -0.001, 0]}
-                    />
-                    <OrbitControls
-                        makeDefault
-                        enableDamping
-                        dampingFactor={0.08}
-                        rotateSpeed={0.8}
-                        zoomSpeed={1.0}
-                        panSpeed={0.6}
-                        enablePan
-                        screenSpacePanning
-                        minDistance={0.2}
-                        maxDistance={200}
-                    />
-                </Canvas>
+                            <OrbitControls
+                                makeDefault
+                                enableDamping
+                                dampingFactor={0.08}
+                                rotateSpeed={0.8}
+                                panSpeed={0.6}
+                                screenSpacePanning
+                                autoRotate={autoRotate}
+                                autoRotateSpeed={1.2}
+                                minDistance={frame.radius * 0.2}
+                                maxDistance={frame.radius * 20}
+                            />
+                        </Canvas>
+                    </>
+                )}
             </div>
         </div>
     );

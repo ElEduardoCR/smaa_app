@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import QuotationWorkflowPanel from "@/components/QuotationWorkflowPanel";
@@ -96,6 +96,7 @@ export default function WorkOrderDetail({ woId, permissions, me }: { woId: strin
     const [warranties, setWarranties] = useState<WarrantyRecord[]>([]);
     const [modules, setModules] = useState<ModuleRow[]>([]);
     const [activeFile, setActiveFile] = useState<AttachedFile | null>(null);
+    const autoPickedFile = useRef(false);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [statusMsg, setStatusMsg] = useState<{ type: "error" | "success" | "info"; text: string } | null>(null);
@@ -145,6 +146,14 @@ export default function WorkOrderDetail({ woId, permissions, me }: { woId: strin
             setPauses(ps.data || []);
             setNotes(nt.data || []);
             setAttachments(files.data || []);
+            // Sólo la primera vez y sólo un PDF: un STEP tarda en leerse y se abre
+            // cuando el usuario lo elige. Después de cerrar el visor no se reabre.
+            if (!autoPickedFile.current) {
+                autoPickedFile.current = true;
+                const pdfs = ((files.data || []) as AttachedFile[]).filter((a) => fileTypeFromName(a.file_name) === "pdf");
+                const target = pdfs.find((a) => a.is_current) || pdfs[0];
+                if (target) setActiveFile(target);
+            }
             setWpsList((wps.data || []).map((w: any) => one(w.wps)).filter(Boolean) as Wps[]);
             setDeliveries(dv.data || []);
             setChildren(ch.data || []);
@@ -176,13 +185,6 @@ export default function WorkOrderDetail({ woId, permissions, me }: { woId: strin
     useEffect(() => {
         if (searchParams?.get("garantia") === "1" && permissions.canWarranty) setWarrantyOpen(true);
     }, [searchParams, permissions.canWarranty]);
-
-    useEffect(() => {
-        if (activeFile || attachments.length === 0) return;
-        const viewables = attachments.filter((a) => ["pdf", "step"].includes(fileTypeFromName(a.file_name)));
-        const target = viewables.find((a) => a.is_current) || viewables[0];
-        if (target) setActiveFile(target);
-    }, [attachments, activeFile]);
 
     const run = async (task: () => Promise<unknown>, success: string) => {
         setBusy(true);
@@ -560,7 +562,7 @@ export default function WorkOrderDetail({ woId, permissions, me }: { woId: strin
                                 )}
                             </div>
                         ) : attachments.length > 0 ? (
-                            <div className="bg-neutral-800/40 border border-neutral-700/50 rounded-2xl p-6 text-center text-neutral-500 text-sm"><Box className="w-8 h-8 mx-auto mb-2 opacity-50" />Selecciona un PDF o STEP para previsualizar.</div>
+                            <div className="bg-neutral-800/40 border border-neutral-700/50 rounded-2xl p-6 text-center text-neutral-500 text-sm"><Box className="w-8 h-8 mx-auto mb-2 opacity-50" />Elige un PDF o un modelo STEP de la lista para verlo aquí.</div>
                         ) : null}
                         {attachments.length > 0 && (
                             <div className="bg-neutral-800/40 border border-neutral-700/50 rounded-2xl p-3">

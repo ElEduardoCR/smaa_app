@@ -38,6 +38,7 @@ export const TABLE_LABEL: Record<string, string> = {
     quotation_items: 'Partida',
     purchase_orders: 'Compra',
     purchase_order_items: 'Artículo',
+    purchase_order_attachments: 'Adjunto',
     work_orders: 'OT',
     work_order_stages: 'Etapa',
     work_order_closures: 'Cierre de piezas',
@@ -61,6 +62,9 @@ const FIELD_LABEL: Record<string, string> = {
     cost_unit_price: 'Costo unitario', cost_line_total: 'Costo', margin_pct: 'Utilidad %', item_type: 'Tipo',
     service_concepts: 'Conceptos del servicio', is_extra: 'Extra', extra_note: 'Nota del extra',
     supplier_id: 'Proveedor', notes: 'Notas', invoice_url: 'Factura', is_active: 'Activo', requisition_id: 'Requisición',
+    xml_url: 'XML de la factura', invoice_uuid: 'UUID de la factura', invoice_folio: 'Folio de la factura',
+    invoice_currency: 'Moneda de la factura', invoice_exchange_rate: 'Tipo de cambio', supplier_quote_url: 'Cotización del proveedor',
+    evidence_photo_url: 'Foto de evidencia', signed_invoice_url: 'Factura firmada', po_number: 'Folio de compra',
     work_title: 'Título', priority: 'Prioridad', unit: 'Unidad', client_name: 'Cliente', client_rfc: 'RFC',
     module_id: 'Proceso', sequence: 'Orden', started_at: 'Inicio', paused_at: 'Pausa', completed_at: 'Terminada',
     operator_name: 'Operador', operator_signature_url: 'Firma del operador', qc_released_at: 'Liberada',
@@ -72,7 +76,7 @@ const FIELD_LABEL: Record<string, string> = {
     delivery_number: 'Nota de entrega', stage: 'Etapa de entrega', packaged_at: 'Empacada', delivered_at: 'Entregada',
     shipping_method: 'Envío', shipping_address: 'Dirección', shipping_carrier: 'Paquetería', tracking_number: 'Guía',
     observations: 'Observaciones', employee_id: 'Empleado', role: 'Rol', wps_id: 'WPS',
-    concept: 'Concepto', invoice_number: 'Folio', invoice_date: 'Fecha', due_date: 'Vence', gross_amount: 'Subtotal',
+    concept: 'Concepto', invoice_number: 'Folio', invoice_date: 'Fecha de factura', due_date: 'Vence', gross_amount: 'Subtotal',
     vat_amount: 'IVA', net_amount: 'Total', paid_amount: 'Pagado', sale_origin: 'Origen',
     alias: 'Nombre', brand: 'Marca', model: 'Modelo', year: 'Año', plates: 'Placas', vin: 'Serie (VIN)',
     engine_number: 'Motor', color: 'Color', fuel_type: 'Combustible', odometer_km: 'Kilometraje',
@@ -91,6 +95,7 @@ const HIDDEN_FIELDS = new Set([
     'source_id', 'source_type', 'purchase_group_id', 'storage_path', 'content_type', 'file_size', 'uploaded_by',
     'uploaded_by_name', 'warranty_cycle', 'is_final', 'sequence_no', 'odometer_updated_at', 'balance', 'txid',
     'email_message_id', 'parent_work_order_id', 'warranty_count', 'qc_approved', 'qc_approved_at', 'qc_signature_url', 'position',
+    'file_url', 'uploaded_at', 'source',
 ]);
 
 const MONEY_FIELDS = new Set(['subtotal', 'vat_total', 'total', 'unit_price', 'line_total', 'cost_unit_price', 'cost_line_total',
@@ -104,6 +109,7 @@ const STATUS_LABEL: Record<string, string> = {
     not_required: 'No aplica', ready_for_packaging: 'Lista para embalaje', delivered: 'Entregada',
     garantia: 'Garantía', reparacion: 'Reparación', normal: 'Normal', product: 'Producto', service: 'Servicio',
     fabricacion: 'Fabricación', venta_directa: 'Venta directa', trabajo_previo: 'Trabajo ya realizado',
+    invoice: 'Factura', evidence: 'Foto del material', other: 'Otro documento',
 };
 
 export function fieldLabel(field: string): string {
@@ -121,7 +127,7 @@ export function formatAuditValue(field: string, value: unknown): string {
         return Number(value).toLocaleString('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 4 });
     }
     if (typeof value === 'string') {
-        if (STATUS_LABEL[value] && ['status', 'qc_status', 'stage', 'order_kind', 'item_type', 'sale_origin'].includes(field)) return STATUS_LABEL[value];
+        if (STATUS_LABEL[value] && ['status', 'qc_status', 'stage', 'order_kind', 'item_type', 'sale_origin', 'kind'].includes(field)) return STATUS_LABEL[value];
         if (/^\d{4}-\d{2}-\d{2}T/.test(value)) return new Date(value).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
         if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
             const [y, m, d] = value.split('-').map(Number);
@@ -173,6 +179,7 @@ const OPERATION_LABEL: Record<string, [string, string, string]> = {
     quotation_items: ['Partida agregada', 'Partida modificada', 'Partida eliminada'],
     purchase_orders: ['Compra creada', 'Compra modificada', 'Compra eliminada'],
     purchase_order_items: ['Artículo agregado', 'Artículo modificado', 'Artículo eliminado'],
+    purchase_order_attachments: ['Archivo adjuntado', 'Adjunto modificado', 'Adjunto eliminado'],
     work_orders: ['OT creada', 'OT modificada', 'OT eliminada'],
     work_order_stages: ['Etapa agregada', 'Etapa actualizada', 'Etapa eliminada'],
     work_order_closures: ['Cierre de piezas', 'Decisión de Calidad', 'Cierre eliminado'],

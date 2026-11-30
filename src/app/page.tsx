@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { ALL_MODULES, moduleEntryHref } from '@/lib/navModules';
 import DashboardClient from './DashboardClient';
 import { getServerSupabase } from '@/lib/supabaseServer';
+import { POLICY_FOLIO, STRATEGY_FOLIO, extractQualityStatements, type StatementDocument } from '@/lib/qualityStatements';
 
 function queryRecentChanges() {
     return supabase.from('change_log').select('changed_at')
@@ -37,6 +38,7 @@ export default async function HomePage() {
         { count: docsTotal },
         { data: recentChanges },
         { count: pendingRequisitions },
+        { data: statementDocs },
     ] = await Promise.all([
         supabase.from("employees").select("id", { count: "exact", head: true }).eq("is_active", true),
         supabase.from("work_orders").select("id", { count: "exact", head: true }).in("status", ["Open", "In Progress", "Paused"]),
@@ -47,6 +49,10 @@ export default async function HomePage() {
             : Promise.resolve({ count: 0 }),
         queryRecentChanges(),
         supabase.from("requisitions").select("id", { count: "exact", head: true }).eq("status", "pending"),
+        // La política, misión y visión se comunican a todo el personal, tenga o
+        // no permiso de Documentos: se leen con la llave del servidor.
+        getServerSupabase().from("documents").select("id, folio, title, version, status, template_schema")
+            .in("folio", [POLICY_FOLIO, STRATEGY_FOLIO]).neq("status", "obsolete"),
     ]);
 
     return (
@@ -60,6 +66,8 @@ export default async function HomePage() {
                 photoUrl: session.photoUrl,
             }}
             visibleModules={visible.map(({ moduleCode, subCode, ...rest }) => rest)}
+            statements={extractQualityStatements((statementDocs || []) as StatementDocument[])}
+            canViewDocuments={can(session.role, session.permissions, 'documents', 'view')}
             stats={{
                 employees: employees || 0,
                 otInProgress: otInProgress || 0,
