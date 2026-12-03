@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 import {
     ArrowLeft, Play, Pause, CheckCircle2, AlertCircle, RefreshCw, Paperclip, Flame, ShieldCheck, Image as ImageIcon, X,
     Trash2, FileText, Box, Lock, FileQuestion, Loader2, MapPin, ArrowRight, ListChecks, Users, UserPlus, Check,
-    MessageSquarePlus, History, Sparkles, Edit2, Wrench, PackageCheck, Truck, ChevronUp, ChevronDown,
+    MessageSquarePlus, History, Sparkles, Edit2, Wrench, PackageCheck, Truck, ChevronUp, ChevronDown, Download,
 } from "lucide-react";
 import PdfViewer from "@/components/manufacturing/PdfViewer";
 import StepViewer from "@/components/manufacturing/StepViewer";
@@ -18,6 +18,7 @@ import PhotoCapture from "@/components/manufacturing/PhotoCapture";
 import AttachmentUploader, { AttachedFile, fileTypeFromName } from "@/components/manufacturing/AttachmentUploader";
 import { uploadSignatureDataUrl, uploadFileToBucket } from "@/lib/uploadHelpers";
 import { safeStorageName } from "@/lib/storageNames";
+import { downloadFilesAsZip, type ZipProgress } from "@/lib/zipDownload";
 import {
     cancelWorkOrderAction, closeStageAction, decideClosureAction, listWarrantyRecordsAction, openWarrantyAction,
     pauseStageAction, resumeStageAction, startStageAction, updateWorkOrderAction, type WarrantyRecord,
@@ -96,6 +97,8 @@ export default function WorkOrderDetail({ woId, permissions, me }: { woId: strin
     const [warranties, setWarranties] = useState<WarrantyRecord[]>([]);
     const [modules, setModules] = useState<ModuleRow[]>([]);
     const [activeFile, setActiveFile] = useState<AttachedFile | null>(null);
+    const [zipProgress, setZipProgress] = useState<ZipProgress | null>(null);
+    const [zipNote, setZipNote] = useState<{ type: "error" | "info"; text: string } | null>(null);
     const autoPickedFile = useRef(false);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
@@ -237,6 +240,33 @@ export default function WorkOrderDetail({ woId, permissions, me }: { woId: strin
         const reason = prompt("Motivo de la cancelación (queda en el historial):");
         if (!reason?.trim()) return;
         run(() => cancelWorkOrderAction(woId, reason), "OT cancelada.");
+    };
+    const downloadAllAttachments = async () => {
+        if (zipProgress || attachments.length === 0) return;
+        setZipNote(null);
+        setZipProgress({ done: 0, total: attachments.length, current: "" });
+        try {
+            const folio = (wo?.order_number || "OT").replace(/[\\/:*?"<>|]+/g, "-");
+            const { added, failed } = await downloadFilesAsZip(
+                attachments.map((a) => ({ name: a.file_name, url: a.file_url, date: a.created_at })),
+                `${folio} - archivos.zip`,
+                setZipProgress,
+            );
+            if (added === 0) {
+                setZipNote({ type: "error", text: "No se pudo descargar ningún archivo. Revisa tu conexión e inténtalo de nuevo." });
+            } else if (failed.length > 0) {
+                setZipNote({
+                    type: "info",
+                    text: failed.length === 1
+                        ? `El ZIP se descargó sin «${failed[0]}», que no se pudo bajar.`
+                        : `El ZIP se descargó sin estos ${failed.length} archivos, que no se pudieron bajar: ${failed.join(", ")}.`,
+                });
+            }
+        } catch (e: unknown) {
+            setZipNote({ type: "error", text: e instanceof Error && e.message ? `No se pudo armar el ZIP: ${e.message}` : "No se pudo armar el ZIP." });
+        } finally {
+            setZipProgress(null);
+        }
     };
 
     if (loading) {
@@ -542,10 +572,34 @@ export default function WorkOrderDetail({ woId, permissions, me }: { woId: strin
                     {/* Archivos y visor */}
                     <aside className="space-y-3 min-w-0">
                         <div className="bg-neutral-800/40 p-4 rounded-2xl border border-neutral-700/50 space-y-3 min-w-0">
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <h3 className="text-sm font-semibold text-white flex items-center gap-2"><Paperclip className="w-4 h-4 text-orange-400" /> Archivos</h3>
-                                <span className="text-xs text-neutral-500">{attachments.length} adjunto{attachments.length === 1 ? "" : "s"}</span>
+                                <div className="flex items-center gap-3">
+                                    <span className="text-xs text-neutral-500">{attachments.length} adjunto{attachments.length === 1 ? "" : "s"}</span>
+                                    {attachments.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={downloadAllAttachments}
+                                            disabled={!!zipProgress}
+                                            title="Descargar todos los adjuntos en un solo archivo ZIP"
+                                            className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border bg-orange-500/10 text-orange-400 border-orange-500/20 hover:bg-orange-500/20 disabled:opacity-70 disabled:cursor-wait"
+                                        >
+                                            {zipProgress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                                            {zipProgress
+                                                ? zipProgress.done < zipProgress.total ? `Preparando ${zipProgress.done + 1} de ${zipProgress.total}…` : "Armando ZIP…"
+                                                : "Descargar todo (.zip)"}
+                                        </button>
+                                    )}
+                                </div>
                             </div>
+                            {zipNote && (
+                                <div role={zipNote.type === "error" ? "alert" : "status"} className={cn("rounded-lg px-3 py-2 text-xs flex items-start gap-2 border",
+                                    zipNote.type === "error" ? "bg-red-500/10 border-red-500/30 text-red-300" : "bg-amber-500/10 border-amber-500/30 text-amber-300")}>
+                                    <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                                    <span className="flex-1">{zipNote.text}</span>
+                                    <button type="button" onClick={() => setZipNote(null)} className="opacity-70 hover:opacity-100" aria-label="Cerrar aviso"><X className="w-3.5 h-3.5" /></button>
+                                </div>
+                            )}
                             <AttachmentUploader workOrderId={wo.id} attachments={attachments} onChange={load} />
                         </div>
                         {activeFile ? (
