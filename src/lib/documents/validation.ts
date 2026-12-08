@@ -23,6 +23,13 @@ export function readDigitalTemplate(value: unknown): DigitalTemplate {
     if (value.captureEnabled !== undefined && typeof value.captureEnabled !== 'boolean') throw new Error('Modo de documento no válido.');
     if (value.relatedCodes !== undefined && (!Array.isArray(value.relatedCodes) || value.relatedCodes.length > 100 || !value.relatedCodes.every(code => typeof code === 'string' && code.length <= 80))) throw new Error('Referencias documentales no válidas.');
     if (value.sourceEvidence !== undefined && (!Array.isArray(value.sourceEvidence) || value.sourceEvidence.length > 20 || value.sourceEvidence.some(source => !object(source) || typeof source.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(source.sha256) || source.storagePath !== `sources/${source.sha256}.pdf` || typeof source.label !== 'string' || source.label.length > 180 || typeof source.fileName !== 'string' || !source.fileName.toLowerCase().endsWith('.pdf') || /[/\\]/.test(source.fileName)))) throw new Error('Evidencia de origen no válida.');
+    if (value.issuance !== undefined) {
+        const issuer = (person: unknown) => object(person) && typeof person.name === 'string' && !!person.name.trim() && person.name.length <= 160 &&
+            typeof person.role === 'string' && person.role.length <= 160;
+        if (!object(value.issuance) || !issuer(value.issuance.preparedBy) || !issuer(value.issuance.reviewedBy) || !issuer(value.issuance.approvedBy)) {
+            throw new Error('Elaboró, revisó y aprobó requieren nombre y puesto.');
+        }
+    }
     const checkField = (field: unknown, seen: Set<string>) => {
         if (!object(field) || typeof field.key !== 'string' || !field.key || FORBIDDEN_KEYS.has(field.key) ||
             seen.has(field.key) || typeof field.label !== 'string' ||

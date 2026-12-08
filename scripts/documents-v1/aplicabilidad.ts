@@ -1,0 +1,106 @@
+/** DOC-DIR-01 Tabla de aplicabilidad de requisitos ISO 9001.
+ *  Base: «DOC-DIR-XX Tabla de Aplicabilidad ISO 9001 LLenado base.xlsx» de SMAA
+ *  (requisitos, procesos marcados y estrategia). Se agregan la fila 8.3 con su
+ *  exclusión, la fila 8.5.4 que faltaba y los documentos del ERP de cada fila. */
+import type { DigitalTemplate } from '../../src/lib/documents/schema';
+import { EXCLUSION_83, SCOPE, SITE } from './common';
+
+const ALL = 'Todos los procesos';
+type Row = [requisito: string, titulo: string, aplica: 'Sí' | 'No', procesos: string, evidencia: string, documentos: string];
+
+const ROWS: Row[] = [
+    ['4.1', 'Conocimiento de la organización y de su contexto', 'Sí', 'Revisión por la Dirección', 'Planeación estratégica vigente, controlada y firmada por la Dirección, con el análisis del contexto.', 'PGR-ISO-02, ISO-F-19, ISO-P-01'],
+    ['4.2', 'Necesidades y expectativas de las partes interesadas', 'Sí', 'Revisión por la Dirección', 'Partes interesadas pertinentes y sus requisitos, revisados al menos una vez al año.', 'PGR-ISO-02 (apartado 4.2), ISO-F-19'],
+    ['4.3', 'Alcance del SGC', 'Sí', 'Revisión por la Dirección', 'Alcance documentado con productos, servicios, sede y exclusiones justificadas.', 'MAN-SGC-01, DOC-DIR-01'],
+    ['4.4', 'SGC y sus procesos (4.4.1 y 4.4.2)', 'Sí', ALL, 'Procesos determinados y controlados con sus formatos, mapa de interacción y matriz de responsabilidades.', 'MAN-SGC-01, MP-ISO-04, ISO-F-15, ISO-F-16, ISO-F-01'],
+    ['5.1', 'Liderazgo y compromiso', 'Sí', 'Revisión por la Dirección', 'Compromiso de la Dirección y nombramientos del Coordinador ISO, del auditor líder y del controlador de documentos.', 'POL-ISO-01, PGR-ISO-02, ISO-P-01, ISO-F-16'],
+    ['5.1.1', 'Liderazgo y compromiso: generalidades', 'Sí', 'Revisión por la Dirección', 'Revisión por la Dirección realizada con su agenda, que incluye la declaración del compromiso con el enfoque al cliente.', 'ISO-P-01'],
+    ['5.1.2', 'Enfoque al cliente', 'Sí', 'Revisión por la Dirección', 'Requisitos del cliente determinados y cumplidos; satisfacción medida y revisada por la Dirección.', 'ISO-P-01, VTA-01, ISO-F-14, MP-ISO-03'],
+    ['5.2.1', 'Establecimiento de la política de la calidad', 'Sí', 'Revisión por la Dirección', 'Política de la calidad controlada y disponible: copias controladas, gafetes, fondos de pantalla y página web.', 'POL-ISO-01'],
+    ['5.2.2', 'Comunicación de la política de la calidad', 'Sí', ALL, 'Evidencia de que el personal conoce, entiende y aplica la política.', 'ISO-F-21, SGC-MC-01'],
+    ['5.3', 'Roles, responsabilidades y autoridades', 'Sí', ALL, 'Matriz de responsabilidades, organigrama y descripciones de puesto.', 'ISO-F-16, DOC-RHU-01, DOC-RHU-02'],
+    ['6.1', 'Acciones para abordar riesgos y oportunidades (6.1.1 y 6.1.2)', 'Sí', 'Ventas, Compras, Producción, Logística, Información documentada, Administración y finanzas, Recursos humanos, Auditorías internas, Revisión por la Dirección', 'Riesgos y oportunidades de cada proceso evaluados, tratados y revisados, con evidencia de las acciones.', 'ISO-F-19, VTA-F-02, ISO-F-06, ISO-P-04'],
+    ['6.2', 'Objetivos de la calidad y planificación para lograrlos (6.2.1 y 6.2.2)', 'Sí', ALL, 'Objetivos medibles con indicador, meta, responsable, plan y seguimiento de su avance.', 'PGR-ISO-02 (apartado 6), ISO-F-20, ISO-F-15'],
+    ['6.3', 'Planificación de los cambios', 'Sí', 'Control de cambios, Revisión por la Dirección', 'Cambios al SGC planificados, autorizados y comunicados.', 'MP-ISO-01, ISO-F-06, ISO-F-07'],
+    ['7.1.1', 'Recursos: generalidades', 'Sí', 'Ventas, Compras, Producción, Logística, Administración y finanzas, Revisión por la Dirección', 'Recursos de cada proceso identificados, presupuestados y disponibles.', 'GAD-01, GAD-F-01, GAD-F-02, ISO-F-15'],
+    ['7.1.2', 'Personas', 'Sí', 'Ventas, Producción, Logística, Recursos humanos, Revisión por la Dirección', 'Personal necesario determinado y disponible.', 'DOC-RHU-01, RHU-01'],
+    ['7.1.3', 'Infraestructura', 'Sí', 'Producción, Logística', 'Mantenimiento de máquinas, equipos, instalaciones y vehículos.', 'PRD-F-06, MANADM (apartados 7 y 8), módulo Vehículos del ERP'],
+    ['7.1.4', 'Ambiente para la operación de los procesos', 'Sí', 'Recursos humanos', 'Ambiente laboral medido y atendido; seguridad e higiene.', 'RHU-01, RHU-F-02, IT-RHU-01'],
+    ['7.1.5', 'Recursos de seguimiento y medición (7.1.5.1 y 7.1.5.2)', 'Sí', 'Producción, Compras', 'Aplica: SMAA mide para liberar producto. Instrumentos identificados, calibrados o verificados con trazabilidad, protegidos y con bitácora de control.', 'CAL-F-01, PRD-F-04'],
+    ['7.1.6', 'Conocimientos de la organización', 'Sí', 'Control de cambios, Recursos humanos', 'Conocimientos necesarios identificados, conservados y disponibles para el personal.', 'Módulo Documentos y órdenes de trabajo del ERP (planos, programas, bitácora), DOC-RHU-02, RHU-F-03'],
+    ['7.2', 'Competencia', 'Sí', 'Ventas, Producción, Logística, Recursos humanos', 'Competencia requerida por puesto, programa anual de capacitación y evaluación de su eficacia.', 'DOC-RHU-02, RHU-01, RHU-F-01, RHU-F-03, ISO-F-21'],
+    ['7.3', 'Toma de conciencia', 'Sí', ALL, 'Personal consciente de la política, los objetivos, su contribución y las consecuencias de no cumplir; se comprueba en auditoría interna.', 'RHU-01, ISO-F-21, ISO-F-10'],
+    ['7.4', 'Comunicación', 'Sí', ALL, 'Qué, cuándo, a quién, cómo y quién comunica, con matriz de comunicación.', 'SGC-MC-01, MP-ISO-02'],
+    ['7.5.1', 'Información documentada: generalidades', 'Sí', 'Información documentada', 'Información documentada requerida por la norma y por SMAA en un repositorio controlado, con listados maestros.', 'ISO-P-02, ISO-F-01, ISO-F-02, módulo Documentos del ERP'],
+    ['7.5.2', 'Creación y actualización', 'Sí', ALL, 'Identificación, formato, revisión y aprobación de cada documento.', 'ISO-P-02, ISO-F-03, ISO-F-04, ISO-F-05'],
+    ['7.5.3', 'Control de la información documentada (7.5.3.1 y 7.5.3.2)', 'Sí', ALL, 'Distribución, acceso, protección, control de cambios, conservación y disposición; originales firmados, documentos externos y obsoletos.', 'ISO-P-02, ISO-F-01, ISO-F-02, ISO-F-06, escaneos firmados del módulo Documentos'],
+    ['8.1', 'Planificación y control operacional', 'Sí', 'Ventas, Producción, Administración y finanzas', 'Plan por pedido con criterios de aceptación, recursos y controles.', 'VTA-01, VTA-F-02, PRD-01, órdenes de trabajo del ERP'],
+    ['8.2', 'Requisitos para los productos y servicios', 'Sí', 'Ventas', 'Requisitos del cliente determinados, revisados y comunicados.', 'VTA-01'],
+    ['8.2.1', 'Comunicación con el cliente', 'Sí', 'Ventas, Comunicación interna y externa, Compras, Producción, Logística, Quejas de cliente, Satisfacción del cliente, Administración y finanzas', 'Información, consultas, pedidos, cambios, retroalimentación, quejas y propiedad del cliente.', 'VTA-F-03, MP-ISO-02, MP-ISO-03'],
+    ['8.2.2', 'Determinación de los requisitos para los productos y servicios', 'Sí', 'Ventas, Producción', 'Requisitos del cliente, legales y propios determinados antes de ofertar.', 'VTA-01, VTA-F-01'],
+    ['8.2.3', 'Revisión de los requisitos para los productos y servicios (8.2.3.1 y 8.2.3.2)', 'Sí', 'Ventas, Producción', 'Revisión antes del compromiso, incluido el plano o la especificación aprobada por el cliente.', 'VTA-F-01, cotizaciones del ERP'],
+    ['8.2.4', 'Cambios en los requisitos para los productos y servicios', 'Sí', 'Control de cambios, Producción', 'Cambios revisados, aprobados, comunicados y documentados.', 'VTA-F-03, PRD-F-03'],
+    ['8.3', 'Diseño y desarrollo de los productos y servicios', 'No', 'No aplica', EXCLUSION_83, 'MAN-SGC-01; VTA-F-01 (plano o especificación aprobada por el cliente)'],
+    ['8.4', 'Control de los procesos, productos y servicios suministrados externamente', 'Sí', 'Compras, Administración y finanzas', 'Suministros externos controlados según su efecto en el producto.', 'COM-01, GAD-01'],
+    ['8.4.1', 'Control de los suministros externos: generalidades', 'Sí', 'Compras, Administración y finanzas', 'Selección, evaluación, seguimiento del desempeño y reevaluación de proveedores.', 'COM-01, DOC-GAD-01, GAD-F-03, GAD-F-04, COM-F-03'],
+    ['8.4.2', 'Tipo y alcance del control', 'Sí', 'Compras, Administración y finanzas', 'Controles y verificaciones del suministro según su efecto.', 'COM-01, COM-F-02'],
+    ['8.4.3', 'Información para los proveedores externos', 'Sí', 'Compras, Administración y finanzas', 'Requisitos comunicados al proveedor en la orden.', 'COM-F-01, requisiciones y órdenes de compra del ERP'],
+    ['8.5', 'Producción y provisión del servicio', 'Sí', 'Producción', 'Producción bajo condiciones controladas.', 'PRD-01'],
+    ['8.5.1', 'Control de la producción y de la provisión del servicio', 'Sí', 'Producción', 'Información, recursos, seguimiento, personal competente y validación de procesos especiales (soldadura).', 'PRD-01, PRD-F-01, RHU-F-03'],
+    ['8.5.2', 'Identificación y trazabilidad', 'Sí', 'Producción', 'Producto identificado y trazable a su orden de trabajo.', 'PRD-F-01, folios de órdenes de trabajo del ERP'],
+    ['8.5.3', 'Propiedad perteneciente a los clientes o proveedores externos', 'Sí', 'Producción', 'Propiedad del cliente identificada, protegida y comunicada si se daña o pierde.', 'PRD-F-02'],
+    ['8.5.4', 'Preservación', 'Sí', 'Producción, Logística', 'Identificación, manipulación, empaque, almacenamiento y protección del producto hasta la entrega.', 'PRD-F-02, ALM-F-01'],
+    ['8.5.5', 'Actividades posteriores a la entrega', 'Sí', 'Producción', 'Garantías, soporte y atención posterior acordados con el cliente.', 'PRD-F-03, MP-ISO-03'],
+    ['8.5.6', 'Control de los cambios', 'Sí', 'Producción', 'Cambios en la producción revisados y autorizados antes de ejecutarlos.', 'PRD-F-03, VTA-F-03'],
+    ['8.6', 'Liberación de los productos y servicios', 'Sí', 'Producción', 'Liberación con evidencia de conformidad y de la persona que la autoriza.', 'PRD-F-04, liberaciones de calidad del ERP'],
+    ['8.7', 'Control de las salidas no conformes (8.7.1 y 8.7.2)', 'Sí', 'Producción', 'Salidas no conformes identificadas, contenidas y tratadas, con su registro.', 'PRD-F-05'],
+    ['9.1', 'Seguimiento, medición, análisis y evaluación', 'Sí', 'Revisión por la Dirección', 'Qué se mide, cómo, cuándo y quién lo analiza.', 'ISO-F-20, ISO-F-15'],
+    ['9.1.1', 'Seguimiento y medición: generalidades', 'Sí', 'Revisión por la Dirección', 'Indicadores de cada proceso medidos con su frecuencia.', 'ISO-F-20, ISO-F-15'],
+    ['9.1.2', 'Satisfacción del cliente', 'Sí', 'Satisfacción del cliente', 'Percepción del cliente obtenida, analizada y atendida.', 'ISO-F-14'],
+    ['9.1.3', 'Análisis y evaluación', 'Sí', ALL, 'Resultados analizados y usados para evaluar el desempeño del SGC.', 'ISO-F-20, ISO-P-01'],
+    ['9.2', 'Auditoría interna (9.2.1 y 9.2.2)', 'Sí', 'Auditorías internas', 'Programa, plan, listas de verificación, informe y acciones de auditoría.', 'ISO-P-03, ISO-F-17, PGR-ISO-01, ISO-F-09 a ISO-F-13, DOC-ISO-01'],
+    ['9.3', 'Revisión por la dirección', 'Sí', 'Revisión por la Dirección', 'Revisión planificada del SGC por la Dirección.', 'ISO-P-01'],
+    ['9.3.1', 'Revisión por la dirección: generalidades', 'Sí', 'Revisión por la Dirección', 'Revisión realizada a intervalos planificados.', 'ISO-P-01'],
+    ['9.3.2', 'Entradas de la revisión por la dirección', 'Sí', 'Revisión por la Dirección', 'Todas las entradas que pide la norma, con datos del periodo.', 'ISO-P-01'],
+    ['9.3.3', 'Salidas de la revisión por la dirección', 'Sí', 'Revisión por la Dirección', 'Decisiones, acciones y recursos acordados, con seguimiento.', 'ISO-P-01'],
+    ['10.1', 'Mejora: generalidades', 'Sí', 'Revisión por la Dirección', 'Oportunidades de mejora identificadas y atendidas.', 'ISO-P-01, ISO-F-07'],
+    ['10.2', 'No conformidad y acción correctiva (10.2.1 y 10.2.2)', 'Sí', ALL, 'Corrección, análisis de causa, acción correctiva y verificación de su eficacia.', 'ISO-P-04, ISO-F-08, ISO-F-18, PRD-F-05, módulo Acciones correctivas del ERP'],
+    ['10.3', 'Mejora continua', 'Sí', 'Revisión por la Dirección', 'Resultados de la revisión por la Dirección usados para mejorar el SGC.', 'ISO-P-01, PGR-ISO-02'],
+];
+
+export const applicabilityTemplate: DigitalTemplate = {
+    key: 'tabla-aplicabilidad-iso9001',
+    code: 'DOC-DIR-01',
+    title: 'Tabla de aplicabilidad de requisitos ISO 9001',
+    kind: 'document',
+    area: 'Dirección',
+    priority: 2,
+    sourceFiles: ['DOC-DIR-XX Tabla de Aplicabilidad ISO 9001 LLenado base.xlsx'],
+    sourceIsExample: false,
+    captureEnabled: false,
+    normativeBaseline: 'ISO 9001:2026',
+    description: 'Determina, requisito por requisito, si aplica al SGC de SMAA, qué procesos lo cumplen y con qué documentos y registros del ERP se demuestra.',
+    relatedCodes: ['MAN-SGC-01', 'PGR-ISO-02', 'POL-ISO-01', 'MP-ISO-04', 'ISO-F-15', 'ISO-F-16', 'VTA-F-01', 'ISO-P-01'],
+    sections: [
+        { title: 'Propósito', paragraphs: [
+            'Determinar la aplicabilidad de cada requisito de ISO 9001 al Sistema de Gestión de la Calidad (SGC) de SMAA S.A. de C.V., los procesos que lo cumplen y la evidencia con que se demuestra. Complementa el alcance de MAN-SGC-01.',
+            'La numeración de los requisitos sigue la tabla base de SMAA. Se revisa contra la edición vigente de la norma en cada revisión por la Dirección.',
+        ] },
+        { title: 'Alcance y exclusión', paragraphs: [SCOPE, `Sede: ${SITE}`, `Exclusión del requisito 8.3 Diseño y desarrollo. ${EXCLUSION_83}`] },
+        { title: 'Tabla de aplicabilidad', table: {
+            key: 'aplicabilidad', label: 'Aplicabilidad por requisito', fixedRows: true,
+            columns: [
+                { key: 'requisito', label: 'Requisito', readOnly: true },
+                { key: 'titulo', label: 'Título', readOnly: true },
+                { key: 'aplica', label: 'Aplica', readOnly: true },
+                { key: 'procesos', label: 'Procesos', readOnly: true },
+                { key: 'evidencia', label: 'Evidencia requerida', readOnly: true },
+                { key: 'documentos', label: 'Documentos y registros del ERP', readOnly: true },
+            ],
+            initialRows: ROWS.map(([requisito, titulo, aplica, procesos, evidencia, documentos]) => ({ requisito, titulo, aplica, procesos, evidencia, documentos })),
+        } },
+        { title: 'Revisión', paragraphs: [
+            'Coordinación ISO revisa esta tabla en cada revisión por la Dirección (ISO-P-01) y cuando cambie el alcance, un proceso o la norma. Un cambio a la aplicabilidad requiere la aprobación de Dirección General.',
+        ] },
+    ],
+};

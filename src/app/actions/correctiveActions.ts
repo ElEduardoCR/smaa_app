@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { getSession, type Session } from '@/lib/session';
 import { getServerSupabase } from '@/lib/supabaseServer';
 import { assertDigitalId } from '@/lib/documents/validation';
-import { initialDigitalValues, type DigitalRow, type DigitalTemplate, type DigitalValues } from '@/lib/documents/schema';
+import { initialDigitalValues, sameCaptureShape, type DigitalRow, type DigitalTemplate, type DigitalValues } from '@/lib/documents/schema';
 import { persistDigitalEntry } from '@/lib/documents/entryStore';
 import { signDigitalPdf } from '@/lib/documents/storage';
 import {
@@ -175,8 +175,11 @@ export async function getRacAction(entryId: string): Promise<Result<RacDetailDat
         })).reverse();
         const open = entry.status === 'draft';
         const isAssigned = nameMatches(name, rac.asignado);
+        // Un borrador con los mismos campos pasa solo a la revisión vigente del
+        // formato al guardar; sólo se bloquea si los campos cambiaron.
         const templateStale = !current || current.id !== entry.document_id ||
-            current.version !== entry.template_version || current.revision !== entry.template_revision;
+            ((current.version !== entry.template_version || current.revision !== entry.template_revision) &&
+                !sameCaptureShape(entry.template_snapshot as DigitalTemplate, current.template));
         const template = (entry.template_snapshot || current?.template) as DigitalTemplate;
         return { ok: true, data: {
             rac, text, timeline, access, today, userName: name, racDocumentId: current?.id ?? null, templateStale,
@@ -215,9 +218,10 @@ async function mutateRac(entryId: string, expectedRevision: number,
     const today = todayIso();
     const rac = deriveRac(entry, today);
     const values = mutate(structuredClone(entry.values || {}), { session, access, rac, today, name: userName(session) });
+    // Sin versión esperada del formato: si ISO-F-08 tiene una revisión nueva con
+    // los mismos campos, persistDigitalEntry pasa el borrador a esa revisión.
     const saved = await persistDigitalEntry(session, {
-        documentId: entry.document_id, entryId, expectedRevision, expectedTemplateVersion: entry.template_version,
-        expectedTemplateRevision: entry.template_revision, values, status,
+        documentId: entry.document_id, entryId, expectedRevision, values, status,
     }, true);
     revalidatePath('/corrective-actions');
     revalidatePath(`/corrective-actions/${entryId}`);

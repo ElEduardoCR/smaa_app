@@ -52,7 +52,11 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
     const decorated = new Set<number>();
     const shortDate = date.toLocaleString('es-MX', { timeZone: 'America/Chihuahua', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
     const consultation = template.captureEnabled === false;
-    const status = input.status === 'blank' ? (consultation ? input.documentStatus === 'approved' ? 'DOCUMENTO VIGENTE' : 'BORRADOR DOCUMENTAL' : 'FORMATO EN BLANCO') : input.status === 'draft' ? 'BORRADOR' : 'FINALIZADO';
+    const status = input.status === 'blank' ? (consultation ? input.documentStatus === 'approved' ? 'DOCUMENTO VIGENTE'
+        : input.documentStatus === 'in_review' ? 'PARA FIRMA DE APROBACIÓN' : 'BORRADOR DOCUMENTAL' : 'FORMATO EN BLANCO')
+        : input.status === 'draft' ? 'BORRADOR' : 'FINALIZADO';
+    // La copia que se imprime para firmar (en revisión) no lleva la marca de borrador.
+    const draftMark = input.status === 'draft' || (consultation && input.status === 'blank' && !['approved', 'in_review'].includes(input.documentStatus || ''));
 
     function decorate() {
         const page = pdf.getCurrentPageInfo().pageNumber;
@@ -64,7 +68,7 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
         pdf.setFontSize(66);
         pdf.setTextColor(...NAVY);
         pdf.text('SMAA', width / 2, height / 2, { align: 'center', angle: 28 });
-        if (input.status === 'draft' || (consultation && input.documentStatus !== 'approved')) {
+        if (draftMark) {
             pdf.setFontSize(28);
             pdf.text('BORRADOR', width / 2, height / 2 + 18, { align: 'center', angle: 28 });
         }
@@ -405,6 +409,18 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
             runTable(['Concepto', 'Resultado'], summary.map(s => [text(s.label), text(s.value)]));
         }
     }
+    if (input.status === 'blank' && template.issuance) {
+        const { preparedBy, reviewedBy, approvedBy } = template.issuance;
+        room(78);
+        heading(consultation ? 'Control de emisión y aprobación' : 'Control de emisión del formato');
+        paragraph(`Versión ${input.templateVersion}. Se firma a mano; el escaneo firmado se conserva en la ficha del documento en el sistema.`, 7.5);
+        runTable(['', 'Elaboró', 'Revisó', 'Aprobó'], [
+            ['Nombre', text(preparedBy.name), text(reviewedBy.name), text(approvedBy.name)],
+            ['Puesto', text(preparedBy.role), text(reviewedBy.role), text(approvedBy.role)],
+            [{ content: 'Firma', styles: { minCellHeight: 20 } }, '', '', ''],
+            [{ content: 'Fecha', styles: { minCellHeight: 9 } }, '', '', ''],
+        ], undefined, { 0: { cellWidth: 22 } });
+    }
     const referenceFooter = [template.relatedCodes?.length ? `Relacionados: ${template.relatedCodes.join(' · ')}` : '',
         template.sourceEvidence?.length ? 'Originales privados: ficha del documento en la app.' : ''].filter(Boolean).join(' · ');
     const pages = pdf.getNumberOfPages();
@@ -415,7 +431,7 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(7);
         pdf.setTextColor(...MUTED);
-        pdf.text(text(`${template.code} · ${input.folio} · ${status}`), margin, height - 10);
+        pdf.text(text(`${input.folio === template.code ? template.code : `${template.code} · ${input.folio}`} · ${status}`), margin, height - 10);
         pdf.text(`Página ${page} de ${pages}`, width - margin, height - 10, { align: 'right' });
         if (page === pages && referenceFooter) pdf.text(text(referenceFooter), margin, height - 6);
     }

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import type { Session } from '@/lib/session';
 import { getServerSupabase } from '@/lib/supabaseServer';
-import type { DigitalValues } from '@/lib/documents/schema';
+import { sameCaptureShape, type DigitalValues } from '@/lib/documents/schema';
 import { assertDigitalId, readDigitalTemplate, validateDigitalValues } from '@/lib/documents/validation';
 import { generateDigitalPdf } from '@/lib/documents/pdf';
 import { removeUncommittedDigitalPdf, uploadDigitalPdf } from '@/lib/documents/storage';
@@ -55,6 +55,7 @@ export async function persistDigitalEntry(session: Session, input: PersistDigita
     let entryId = input.entryId;
     let folio: string;
     let revision = 1;
+    let upgradeTemplate = false;
     if (entryId) {
         if (!Number.isInteger(input.expectedRevision) || (input.expectedRevision ?? 0) < 1) throw new Error('Actualiza la captura antes de guardar.');
         const { data: current, error } = await db.from('document_entries').select('*').eq('id', entryId).single();
@@ -68,7 +69,12 @@ export async function persistDigitalEntry(session: Session, input: PersistDigita
             // also compares JSONB equality to close the concurrent-edit window.
             if (current.template_version !== document.version || current.template_revision !== document.revision ||
                 JSON.stringify(sortJson(current.template_snapshot)) !== JSON.stringify(sortJson(document.template_schema))) {
-                throw new Error('Este borrador utiliza una versión anterior. Inicia una nueva captura con el formato actualizado.');
+                // A draft moves to the current revision of its form when the
+                // captured fields are the same; otherwise its data could be lost.
+                if (!sameCaptureShape(current.template_snapshot, document.template_schema)) {
+                    throw new Error('Este borrador utiliza una versión anterior con otros campos. Inicia una nueva captura con el formato actualizado.');
+                }
+                upgradeTemplate = true;
             }
         }
         folio = current.folio;
@@ -94,6 +100,7 @@ export async function persistDigitalEntry(session: Session, input: PersistDigita
             p_template_version: document.version, p_template_revision: document.revision, p_template_snapshot: document.template_schema,
             p_values: values, p_status: input.status, p_actor_id: session.employeeId, p_actor_name: authorName, p_can_edit: canEditOthers,
             p_pdf_path: pdfPath, p_sha256: pdf.sha256, p_pdf_size: pdf.bytes.length, p_saved_at: savedAt,
+            ...(upgradeTemplate ? { p_upgrade_template: true } : {}),
         });
         if (error || !data?.id) throw new Error(error?.message || 'No se pudo confirmar la captura.');
         committed = true;

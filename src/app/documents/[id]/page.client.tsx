@@ -14,6 +14,7 @@ import {
 import clsx from "clsx";
 import { twMerge } from "tailwind-merge";
 import SignaturePad from "@/components/manufacturing/SignaturePad";
+import SignedScanPanel from "@/components/documents/SignedScanPanel";
 
 function cn(...inputs: (string | undefined | null | false)[]) {
     return twMerge(clsx(inputs));
@@ -214,9 +215,9 @@ export default function DocumentDetailPage({
                 )}
 
                 {/* Approval banner */}
-                {doc.status === "approved" && doc.approval_signature_url && (
+                {doc.status === "approved" && (
                     <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex items-center gap-4">
-                        <img src={doc.approval_signature_url} alt="firma" className="h-14 bg-neutral-900/50 rounded-lg p-1 border border-emerald-500/30" />
+                        {doc.approval_signature_url ? <img src={doc.approval_signature_url} alt="firma" className="h-14 bg-neutral-900/50 rounded-lg p-1 border border-emerald-500/30" /> : null}
                         <div className="flex-1">
                             <p className="text-sm text-emerald-200 font-medium flex items-center gap-1.5">
                                 <ShieldCheck className="w-4 h-4" /> Aprobado por {doc.approval_name} {doc.approval_role && `(${doc.approval_role})`}
@@ -225,6 +226,8 @@ export default function DocumentDetailPage({
                         </div>
                     </div>
                 )}
+
+                <SignedScanPanel documentId={doc.id} onChanged={load} />
 
                 {/* Tabs */}
                 <div className="flex flex-wrap gap-2">

@@ -1,0 +1,20 @@
+/** Datos comunes de la emisión de la versión 1.0 de los documentos del SGC. */
+import type { DigitalIssuance } from '../../src/lib/documents/schema';
+
+export const VERSION = '1.0';
+export const ACTOR_USERNAME = 'ecastaneda';
+
+export const ISSUANCE: DigitalIssuance = {
+    preparedBy: { name: 'Jose Eduardo Castañeda Regalado', role: 'Control de Calidad e ISO' },
+    reviewedBy: { name: 'Jose Eduardo Castañeda Regalado', role: 'Control de Calidad e ISO' },
+    approvedBy: { name: 'Irving Alberto Cortez Peña', role: 'Director General' },
+};
+
+export const SITE = 'Joaquín Terrazas 2519, Col. Obrera, 31350 Chihuahua, Chih., México.';
+
+export const SCOPE = 'Alcance del SGC: fabricación de piezas por maquinado CNC y convencional, estructuras y ensambles soldados, y ensamble y automatización de dispositivos y estaciones de trabajo industriales, conforme a los planos y especificaciones que el cliente proporciona y aprueba, desde la revisión de requisitos y la cotización hasta la entrega y la atención posterior.';
+
+export const EXCLUSION_83 = 'No aplica: SMAA fabrica conforme a planos y especificaciones que el cliente proporciona y aprueba, y no determina las características del producto; el diseño y su aprobación son responsabilidad del cliente. Ingeniería interpreta esos planos y planifica la manufactura (8.1 y 8.5.1). Los productos propios de SMAA (presetter, sistemas de monitoreo de máquinas CNC y ERP) y los pedidos en los que SMAA tendría que diseñar el producto quedan fuera del alcance; Ventas los identifica en VTA-F-01 antes del compromiso. La exclusión no afecta la capacidad de SMAA de entregar productos conformes ni la satisfacción del cliente.';
+
+/** Texto para lo que sólo la Dirección puede decidir; el documento queda en borrador. */
+export const PENDING = 'Pendiente de definir por Dirección General.';

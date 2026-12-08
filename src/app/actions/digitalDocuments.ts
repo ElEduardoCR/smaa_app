@@ -104,7 +104,7 @@ export async function getDigitalTemplatePdfAction(documentId: string, mode: 'inl
     await requireDocuments();
     const { document, template } = await loadDigitalDocument(documentId);
     const pdf = generateDigitalPdf({ template: { ...template, code: document.folio, title: document.title },
-        values: initialDigitalValues(template), folio: `${document.folio} · EN BLANCO`,
+        values: initialDigitalValues(template), folio: template.captureEnabled === false ? document.folio : `${document.folio} · EN BLANCO`,
         templateVersion: document.version, templateRevision: document.revision, revision: 0,
         status: 'blank', documentStatus: document.status, authorName: 'Sin captura', savedAt: document.updated_at });
     const path = `templates/${document.id}/${pdf.sha256}.pdf`;

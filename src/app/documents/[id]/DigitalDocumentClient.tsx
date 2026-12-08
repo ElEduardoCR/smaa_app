@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, CheckCircle2, Download, FileText, History, Loader2, Plus, Printer, Save, Trash2, X } from 'lucide-react';
 import SignaturePad from '@/components/manufacturing/SignaturePad';
+import SignedScanPanel from '@/components/documents/SignedScanPanel';
 import { initialDigitalValues, type DigitalField, type DigitalRow, type DigitalSection, type DigitalTemplate, type DigitalValues } from '@/lib/documents/schema';
 import { calculateDigitalValues } from '@/lib/documents/calculations';
 import { getDigitalRegisterValuesAction } from '@/app/actions/digitalDocumentContent';
@@ -240,6 +241,8 @@ export default function DigitalDocumentClient({ document, template, canCreate, c
             </header>
 
             {notice ? <div role={notice.error ? 'alert' : 'status'} className={`flex items-start justify-between gap-3 rounded-lg border p-4 text-sm ${notice.error ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'}`}><p>{notice.text}</p><button type="button" aria-label="Cerrar aviso" onClick={() => setNotice(null)} className="min-h-8 min-w-8"><X className="mx-auto h-4 w-4" /></button></div> : null}
+
+            {!editing ? <SignedScanPanel documentId={document.id} /> : null}
 
             {!editing && hasCapture ? <nav aria-label="Vistas del formato" className="flex gap-2 border-b border-neutral-700 pb-3"><button className={tab === 'document' ? primary : secondary} onClick={() => setTab('document')}><BookOpen className="h-4 w-4" /> Formato</button><button className={tab === 'entries' ? primary : secondary} onClick={() => setTab('entries')}><History className="h-4 w-4" /> Capturas guardadas ({entries.length})</button></nav> : null}
 

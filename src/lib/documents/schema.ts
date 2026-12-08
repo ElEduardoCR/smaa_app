@@ -33,6 +33,12 @@ export type DigitalSection = {
         height: number;
     };
 };
+/** Persona que firma la emisión de un documento controlado. */
+export type DigitalIssuer = { name: string; role: string };
+/** Quién elabora, revisa y aprueba la versión vigente del documento. Se imprime
+ *  al final del PDF para firmarlo a mano; el escaneo firmado se sube en la
+ *  ficha del documento. */
+export type DigitalIssuance = { preparedBy: DigitalIssuer; reviewedBy: DigitalIssuer; approvedBy: DigitalIssuer };
 export type DigitalTemplate = {
     key: string;
     code: string;
@@ -49,8 +55,28 @@ export type DigitalTemplate = {
     normativeBaseline?: string;
     transitionNote?: string;
     sourceEvidence?: { label: string; fileName: string; sha256: string; storagePath: string }[];
+    issuance?: DigitalIssuance;
     sections: DigitalSection[];
 };
+
+/** Campos que se capturan (clave y tipo), sin textos. Dos plantillas con la
+ *  misma forma aceptan los mismos valores, así que un borrador puede pasar a la
+ *  revisión vigente del formato sin perder datos. */
+export function captureShape(template: Pick<DigitalTemplate, 'sections'>): string {
+    const keys: string[] = [];
+    for (const section of template.sections || []) {
+        for (const field of section.fields || []) keys.push(`f:${field.key}:${field.type || 'text'}`);
+        if (section.table) {
+            keys.push(`t:${section.table.key}`);
+            for (const column of section.table.columns) keys.push(`c:${section.table.key}.${column.key}:${column.type || 'text'}`);
+        }
+    }
+    return keys.sort().join('|');
+}
+
+export function sameCaptureShape(a: Pick<DigitalTemplate, 'sections'> | null | undefined, b: Pick<DigitalTemplate, 'sections'> | null | undefined): boolean {
+    return !!a && !!b && captureShape(a) === captureShape(b);
+}
 
 export function initialDigitalValues(template: DigitalTemplate): DigitalValues {
     const values: DigitalValues = {};
