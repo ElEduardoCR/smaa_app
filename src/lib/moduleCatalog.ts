@@ -229,6 +229,17 @@ export const MODULE_CATALOG: ModuleDef[] = [
         ],
     },
     {
+        code: 'corrective_actions',
+        label: 'Acciones correctivas (RAC)',
+        routePrefix: 'corrective-actions',
+        actions: [
+            { key: 'can_view', label: 'Ver' },
+            { key: 'can_edit', label: 'Registrar avance' },
+            { key: 'can_complete', label: 'Verificar y cerrar' },
+            { key: 'can_create', label: 'Generar corte ISO-F-18' },
+        ],
+    },
+    {
         code: 'settings',
         label: 'Configuración empresa',
         routePrefix: 'settings',

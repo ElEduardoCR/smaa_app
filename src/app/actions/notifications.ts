@@ -4,6 +4,7 @@ import { getSession, type Session } from '@/lib/session';
 import { canViewModule } from '@/lib/permissions';
 import { MODULE_CATALOG } from '@/lib/moduleCatalog';
 import { getServerSupabase } from '@/lib/supabaseServer';
+import { generateRacNotifications } from '@/lib/rac/server';
 
 // ===========================================================================
 // Notificaciones (campana del menú). Los avisos los generan triggers de la
@@ -45,6 +46,9 @@ export async function getNotificationsAction(options: { limit?: number; beforeId
     const db = getServerSupabase();
     // Vencimientos de vehículos y servicios: a lo más una vez por hora.
     await db.rpc('smaa_generate_scheduled_notifications', { p_force: false });
+    // Vencimientos de RAC (ISO-F-08): también a lo más una vez por hora. Un
+    // fallo aquí no debe dejar la campana sin avisos.
+    await generateRacNotifications().catch((error) => console.error('Avisos de RAC:', error));
 
     const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
     const [{ data: state }, { data: reads }] = await Promise.all([

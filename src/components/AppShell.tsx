@@ -16,7 +16,7 @@ import { usePathname } from "next/navigation";
 import {
     Users, LogOut, BarChart3, Receipt, ShieldCheck, Cog, Wallet, BookOpen,
     History, Factory, Truck, ClipboardList, UserCog, ShieldAlert, Layers,
-    ShoppingCart, LayoutGrid, Menu, X, Sun, Moon, Car, ScrollText,
+    ShoppingCart, LayoutGrid, Menu, X, Sun, Moon, Car, ScrollText, ClipboardCheck,
 } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
 import { NotificationsProvider, NotificationBellButton } from "@/components/NotificationBell";
@@ -24,7 +24,7 @@ import { CATEGORIES, type ModuleCategory } from "@/lib/navModules";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
     Users, BarChart3, Receipt, ShieldCheck, Cog, Wallet, BookOpen, History,
-    Factory, Truck, ClipboardList, UserCog, ShieldAlert, Layers, ShoppingCart, Car, ScrollText,
+    Factory, Truck, ClipboardList, UserCog, ShieldAlert, Layers, ShoppingCart, Car, ScrollText, ClipboardCheck,
 };
 
 export type ShellUser = {

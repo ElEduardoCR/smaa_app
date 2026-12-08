@@ -12,7 +12,7 @@ import { timeAgo } from "@/components/NotificationBell";
 const MODULE_LABEL: Record<string, string> = {
     requisitions: "Requisiciones", manufacturing: "Fabricación", quality: "Calidad", deliveries: "Entregas",
     documents: "Documentos", document_requests: "Req. de documentos", purchases: "Compras", sales: "Ventas",
-    finance: "Cuentas por cobrar", vehicles: "Vehículos",
+    finance: "Cuentas por cobrar", vehicles: "Vehículos", corrective_actions: "Acciones correctivas",
 };
 
 export default function NotificationsClient() {

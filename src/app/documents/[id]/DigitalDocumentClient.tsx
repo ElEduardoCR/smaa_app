@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, BookOpen, CheckCircle2, Download, FileText, History, Loader2, Plus, Printer, Save, Trash2, X } from 'lucide-react';
 import SignaturePad from '@/components/manufacturing/SignaturePad';
@@ -115,8 +115,12 @@ function TemplateBody({ template, values, onChange, disabled }: {
     })}</div>;
 }
 
-export default function DigitalDocumentClient({ document, template, canCreate, canEdit }: {
+export default function DigitalDocumentClient({ document, template, canCreate, canEdit, initialEntryId, startNew }: {
     document: DocumentInfo; template: DigitalTemplate; canCreate: boolean; canEdit: boolean;
+    /** Abre esta captura al cargar (enlaces desde otros módulos, p. ej. el seguimiento de RAC). */
+    initialEntryId?: string;
+    /** Inicia una captura nueva al cargar. */
+    startNew?: boolean;
 }) {
     const [entries, setEntries] = useState<DigitalEntrySummary[]>([]);
     const [entry, setEntry] = useState<DigitalEntryDetail | null>(null);
@@ -172,6 +176,15 @@ export default function DigitalDocumentClient({ document, template, canCreate, c
         catch (error) { setNotice({ error: true, text: messageOf(error) }); }
         finally { setBusy(false); }
     };
+    const initialOpened = useRef(false);
+    useEffect(() => {
+        if (initialOpened.current) return;
+        initialOpened.current = true;
+        if (initialEntryId) void openEntry(initialEntryId);
+        else if (startNew && canCreate) void newEntry();
+    // Sólo al montar: la URL decide qué abrir la primera vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const save = async (status: 'draft' | 'finalized') => {
         if (status === 'finalized' && !window.confirm('Al finalizar se conservará esta captura y su PDF sin permitir más cambios. Revisa los datos y firmas antes de continuar.')) return;
         setBusy(true); setNotice(null);

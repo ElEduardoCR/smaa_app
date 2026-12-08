@@ -67,6 +67,9 @@ export const ALL_MODULES: Array<NavModule & { short: string }> = [
     { moduleCode: "pfmea", href: "/pfmea", title: "PFMEA / AMEF", short: "PFMEA / AMEF",
       desc: "Análisis modal de fallos y efectos. RPN = S × O × D.",
       Icon: "ShieldAlert", color: "rose", category: "Calidad", badge: "NUEVO" },
+    { moduleCode: "corrective_actions", href: "/corrective-actions", title: "Acciones correctivas (RAC)", short: "Acciones correctivas",
+      desc: "Seguimiento de cada RAC: avance por acción, vencimientos, verificación de eficacia y cierre.",
+      Icon: "ClipboardCheck", color: "rose", category: "Calidad", badge: "NUEVO" },
 
     { moduleCode: "documents", href: "/documents", title: "Control de Documentos", short: "Documentos",
       desc: "Documentos y formatos del sistema de gestión, con códigos y revisiones.",
