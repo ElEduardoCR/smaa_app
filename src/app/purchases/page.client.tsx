@@ -453,11 +453,11 @@ export default function PurchasesPage({ canEdit = true, canDelete = true }: { ca
                                                     </div>
                                                 </td>
                                                 <td className={cn(
-                                                    "px-6 py-4 font-medium",
+                                                    "px-6 py-4 font-medium whitespace-normal min-w-[14rem]",
                                                     isObsolete ? "text-neutral-500" : "text-neutral-200"
                                                 )}>
                                                     <span>{po.supplier?.name || po.supplier?.business_name || "Sin proveedor"}</span>
-                                                    {po.notes && <span className="block text-xs text-amber-200/80 font-normal mt-1 max-w-sm truncate" title={po.notes}>{po.notes}</span>}
+                                                    {po.notes && <span className="block text-xs text-amber-200/80 font-normal mt-1 max-w-sm line-clamp-2" title={po.notes}>{po.notes}</span>}
                                                     {po.supplier?.name && (
                                                         <span className="block text-[11px] text-neutral-500 font-normal mt-0.5">{po.supplier.business_name}</span>
                                                     )}

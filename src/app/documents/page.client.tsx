@@ -72,7 +72,7 @@ export default function DocumentsIndex({ canCreate }: { canCreate: boolean }) {
 
     return (
         <div className="min-h-screen bg-[#0a0a0a] text-neutral-200 p-3 sm:p-6 md:p-8 lg:p-10 font-[family-name:var(--font-sans)]">
-            <div className="max-w-6xl mx-auto space-y-6">
+            <div className="app-page-wide space-y-6">
                 <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-neutral-800/40 p-6 rounded-3xl border border-neutral-700/50 backdrop-blur-sm">
                     <div className="flex items-center gap-4">
                         <Link href="/" className="p-3 bg-neutral-800 hover:bg-neutral-700 rounded-xl transition-colors text-neutral-400 hover:text-white border border-neutral-700">
@@ -137,10 +137,10 @@ export default function DocumentsIndex({ canCreate }: { canCreate: boolean }) {
                                 <tr>
                                     <th className="px-4 py-3 rounded-tl-xl whitespace-nowrap">Folio</th>
                                     <th className="px-4 py-3 whitespace-nowrap">Tipo</th>
-                                    <th className="px-4 py-3 min-w-[200px] max-w-xs">Título</th>
+                                    <th className="px-4 py-3 min-w-[14rem]">Título</th>
                                     <th className="px-4 py-3 whitespace-nowrap">Versión</th>
-                                    <th className="px-4 py-3 hidden md:table-cell whitespace-nowrap">Vigencia</th>
-                                    <th className="px-4 py-3 hidden lg:table-cell whitespace-nowrap">Próx. revisión</th>
+                                    <th className="px-4 py-3 hidden md:table-cell">Vigencia</th>
+                                    <th className="px-4 py-3 hidden lg:table-cell">Próx. revisión</th>
                                     <th className="px-4 py-3 whitespace-nowrap">Estatus</th>
                                     <th className="px-4 py-3 rounded-tr-xl text-right whitespace-nowrap">Acciones</th>
                                 </tr>
@@ -161,11 +161,11 @@ export default function DocumentsIndex({ canCreate }: { canCreate: boolean }) {
                                                 {d.folio}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-3 text-xs text-neutral-300 whitespace-nowrap">
+                                        <td className="px-4 py-3 text-xs text-neutral-300 min-w-[9rem]">
                                             <div>{kindLabel[d.digital_kind || ''] || d.type?.name || "—"}</div>
                                             <div className="text-xs text-neutral-400">{d.area || d.type?.code}</div>
                                         </td>
-                                        <td className="px-4 py-3 text-neutral-200 truncate" title={d.title}>{d.title}</td>
+                                        <td className="px-4 py-3 text-neutral-200 min-w-[14rem]">{d.title}</td>
                                         <td className="px-4 py-3 text-neutral-300 font-mono whitespace-nowrap">v{d.version}</td>
                                         <td className="px-4 py-3 text-neutral-400 text-xs hidden md:table-cell whitespace-nowrap">{d.effective_date ? new Date(d.effective_date).toLocaleDateString() : "—"}</td>
                                         <td className="px-4 py-3 text-neutral-400 text-xs hidden lg:table-cell whitespace-nowrap">{d.next_review_date ? new Date(d.next_review_date).toLocaleDateString() : "—"}</td>

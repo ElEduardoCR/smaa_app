@@ -251,7 +251,7 @@ export default function ChecadorPage() {
 
     return (
         <div className="min-h-screen bg-[#080b10] text-neutral-200 p-3 sm:p-6 md:p-8 lg:p-10 font-[family-name:var(--font-sans)]">
-            <div className="max-w-[1500px] mx-auto space-y-6">
+            <div className="app-page-wide space-y-6">
                 <header className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-neutral-900 to-cyan-950/40 p-6 rounded-3xl border border-cyan-500/15 shadow-2xl shadow-black/20">
                     <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full bg-cyan-500/10 blur-3xl" />
                     <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">

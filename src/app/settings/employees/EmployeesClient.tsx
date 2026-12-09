@@ -142,7 +142,7 @@ export default function EmployeesClient({
 
     return (
         <div className="min-h-screen bg-[#0a0a0a] text-neutral-200 font-[family-name:var(--font-sans)]">
-            <div className="max-w-[1500px] mx-auto p-3 md:p-6 space-y-4">
+            <div className="app-page-wide p-3 md:p-6 space-y-4">
                 {/* Header */}
                 <header className="bg-neutral-800/40 p-4 rounded-2xl border border-neutral-700/50 flex items-center justify-between flex-wrap gap-3">
                     <div className="flex items-center gap-3">

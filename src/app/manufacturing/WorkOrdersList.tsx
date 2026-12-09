@@ -95,7 +95,7 @@ export default function WorkOrdersList({ processes, initialProcess, canCreate }:
 
     return (
         <div className="min-h-screen bg-[#0a0a0a] text-neutral-200 p-3 sm:p-6 md:p-8 lg:p-10 font-[family-name:var(--font-sans)]">
-            <div className="max-w-[1800px] mx-auto space-y-6">
+            <div className="app-page-wide space-y-6">
                 <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-neutral-800/40 p-6 rounded-3xl border border-neutral-700/50 backdrop-blur-sm">
                     <div className="flex items-center gap-4">
                         <Link href="/" className="p-3 bg-neutral-800 hover:bg-neutral-700 rounded-xl transition-colors text-neutral-400 hover:text-white border border-neutral-700">
@@ -184,9 +184,9 @@ export default function WorkOrdersList({ processes, initialProcess, canCreate }:
                                             {o.order_kind !== "normal" && <span className="block mt-1.5 text-[10px] font-semibold uppercase text-amber-300">{KIND_LABEL[o.order_kind]}</span>}
                                             {o.warranty_count > 0 && <span className="block mt-1.5 text-[10px] text-amber-300">Garantía #{o.warranty_count} (anterior)</span>}
                                         </td>
-                                        <td className="px-5 py-4 align-top max-w-xs">
-                                            <p className="text-neutral-100 truncate" title={o.work_title || ""}>{o.work_title || "—"}</p>
-                                            <p className="text-xs text-neutral-500 truncate">{clientOf(o)}</p>
+                                        <td className="px-5 py-4 align-top min-w-[14rem] max-w-xs">
+                                            <p className="text-neutral-100 line-clamp-2" title={o.work_title || ""}>{o.work_title || "—"}</p>
+                                            <p className="text-xs text-neutral-500 line-clamp-2">{clientOf(o)}</p>
                                         </td>
                                         <td className="px-5 py-4 align-top whitespace-nowrap">
                                             {o.quotation?.quotation_number

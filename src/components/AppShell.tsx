@@ -21,6 +21,7 @@ import {
 import { logoutAction } from "@/app/actions/auth";
 import { NotificationsProvider, NotificationBellButton } from "@/components/NotificationBell";
 import { CATEGORIES, type ModuleCategory } from "@/lib/navModules";
+import ScrollAssist from "@/components/ScrollAssist";
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
     Users, BarChart3, Receipt, ShieldCheck, Cog, Wallet, BookOpen, History,
@@ -100,7 +101,7 @@ export default function AppShell({
     const [open, setOpen] = useState(false);
 
     const bare = !user || pathname === "/login" || pathname.startsWith("/ar/");
-    if (bare) return <>{children}</>;
+    if (bare) return <>{children}<ScrollAssist /></>;
 
     const active = activeHref(pathname, ["/", ...modules.map((m) => m.href)]);
 
@@ -207,6 +208,7 @@ export default function AppShell({
             </aside>
 
             <div className="app-main">{children}</div>
+            <ScrollAssist />
         </div>
         </NotificationsProvider>
     );

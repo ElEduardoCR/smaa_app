@@ -224,7 +224,7 @@ export default function DigitalDocumentClient({ document, template, canCreate, c
     };
 
     return <div className="min-h-screen bg-[var(--app-bg)] p-3 text-neutral-200 sm:p-6 lg:p-8">
-        <div className="mx-auto max-w-7xl space-y-6">
+        <div className="app-page-wide space-y-6">
             <header className="rounded-xl border border-neutral-700 bg-neutral-800 p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-5">
                     <div className="flex min-w-0 items-start gap-4"><Link href="/documents" aria-label="Volver al catálogo" className={`${secondary} shrink-0`}><ArrowLeft className="h-5 w-5" /></Link><div className="min-w-0"><p className="font-mono text-sm font-semibold text-orange-400">{shownCode} <span className="ml-2 font-sans text-neutral-400">{activeTemplate.area}</span></p><h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">{shownTitle}</h1><p className="mt-2 text-sm text-neutral-400">SMAA S.A. de C.V. · Versión {shownVersion} · Revisión {shownRevision}</p></div></div>

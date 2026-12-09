@@ -450,7 +450,7 @@ export default function ClientsPage() {
                                                         {client.rfc}
                                                     </span>
                                                 </td>
-                                                <td className={cn("px-6 py-4 font-medium", isObsolete ? "text-neutral-500 line-through" : "text-neutral-200")}>
+                                                <td className={cn("px-6 py-4 font-medium whitespace-normal min-w-[14rem]", isObsolete ? "text-neutral-500 line-through" : "text-neutral-200")}>
                                                     {client.name && <span className="block text-orange-300">{client.name}</span>}{client.business_name}
                                                 </td>
                                                 <td className="px-6 py-4 text-neutral-400">{client.fiscal_regime}</td>

@@ -467,10 +467,10 @@ export default function SuppliersPage() {
                                                         {s.rfc}
                                                     </span>
                                                 </td>
-                                                <td className={cn("px-6 py-4 font-medium", isObsolete ? "text-neutral-500 line-through" : "text-neutral-200")}>
+                                                <td className={cn("px-6 py-4 font-medium whitespace-normal min-w-[11rem]", isObsolete ? "text-neutral-500 line-through" : "text-neutral-200")}>
                                                     {s.name || <span className="text-neutral-600">—</span>}
                                                 </td>
-                                                <td className={cn("px-6 py-4 font-medium", isObsolete ? "text-neutral-500 line-through" : "text-neutral-200")}>
+                                                <td className={cn("px-6 py-4 font-medium whitespace-normal min-w-[14rem]", isObsolete ? "text-neutral-500 line-through" : "text-neutral-200")}>
                                                     {s.business_name}
                                                 </td>
                                                 <td className="px-6 py-4 text-neutral-400">{s.email || '—'}</td>

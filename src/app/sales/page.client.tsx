@@ -337,9 +337,9 @@ export default function SalesPage() {
                                                 <span className="font-mono font-medium text-emerald-300 bg-emerald-500/10 px-2.5 py-1 rounded-md border border-emerald-500/20">
                                                     {quote.quotation_number}
                                                 </span>
-                                                <p className="mt-2 max-w-xs truncate text-neutral-300">{quote.title || quote.items?.[0]?.description}</p>
+                                                <p className="mt-2 min-w-[12rem] max-w-xs whitespace-normal line-clamp-2 text-neutral-300" title={quote.title || quote.items?.[0]?.description}>{quote.title || quote.items?.[0]?.description}</p>
                                             </td>
-                                            <td className="px-6 py-4 font-medium text-neutral-200">
+                                            <td className="px-6 py-4 font-medium text-neutral-200 whitespace-normal min-w-[12rem]">
                                                 <div className="flex flex-col gap-1">
                                                     <span>{partyLabel(quote.client) || 'Desconocido'}</span>
                                                     {quote.commissioners && quote.commissioners.length > 0 && (
@@ -353,8 +353,8 @@ export default function SalesPage() {
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 text-neutral-400">{quote.seller || '—'}</td>
-                                            <td className="px-6 py-4 text-neutral-400 text-xs">
+                                            <td className="px-6 py-4 text-neutral-400 whitespace-normal min-w-[8rem]">{quote.seller || '—'}</td>
+                                            <td className="px-6 py-4 text-neutral-400 text-xs whitespace-normal min-w-[8rem]">
                                                 {quote.delivery_date && <span className="block text-neutral-200 font-medium">{new Date(`${quote.delivery_date}T12:00:00`).toLocaleDateString()}</span>}
                                                 <span>{quote.delivery_time || (quote.delivery_date ? '' : '—')}</span>
                                             </td>

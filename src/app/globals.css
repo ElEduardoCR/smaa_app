@@ -653,7 +653,89 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
     .app-notif-panel { top: calc(var(--topbar-h) + 8px); left: auto; right: 12px; }
 }
 
+/* ==========================================================================
+   6. PANTALLAS ANCHAS Y DESPLAZAMIENTO HORIZONTAL
+   ========================================================================== */
+
+/* Contenedor de las pantallas de datos (listas y tablas): ocupa todo el
+   ancho disponible junto al menú; el tope sólo se nota en monitores
+   ultraanchos. Los formularios conservan su max-w-3xl/4xl/5xl. */
+.app-page-wide {
+    width: 100%;
+    max-width: 2400px;
+    margin-inline: auto;
+}
+
+/* Barra horizontal fija de ScrollAssist (src/components/ScrollAssist.tsx).
+   Si cambian el relleno, los botones o la separación, ajustar BAR_CHROME. */
+.scroll-assist-bar {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px;
+    background: color-mix(in oklab, var(--surface-1) 94%, transparent);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 16px rgb(15 23 42 / .08);
+    backdrop-filter: blur(6px);
+    user-select: none;
+}
+.scroll-assist-btn {
+    display: grid;
+    place-items: center;
+    width: 28px; height: 28px;
+    flex-shrink: 0;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink-2);
+    cursor: pointer;
+}
+.scroll-assist-btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+.scroll-assist-btn:disabled { opacity: .35; cursor: default; }
+.scroll-assist-btn svg { width: 16px; height: 16px; }
+.scroll-assist-track {
+    position: relative;
+    flex: 1;
+    height: 14px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    cursor: pointer;
+}
+.scroll-assist-thumb {
+    position: absolute;
+    top: 1px; bottom: 1px; left: 0;
+    border-radius: 999px;
+    background: var(--line-strong);
+    cursor: grab;
+    touch-action: none;
+}
+.scroll-assist-thumb:hover, .scroll-assist-thumb:active { background: var(--brand); }
+.scroll-assist-thumb:active { cursor: grabbing; }
+
+/* Punto de origen del clic con la rueda. */
+.scroll-assist-origin {
+    position: fixed;
+    z-index: 61;
+    width: 32px; height: 32px;
+    margin: -16px 0 0 -16px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-1);
+    color: var(--ink-2);
+    box-shadow: var(--shadow-lg);
+    pointer-events: none;
+}
+.scroll-assist-origin svg { width: 18px; height: 18px; }
+html.scroll-assist-panning,
+html.scroll-assist-panning * { cursor: all-scroll !important; user-select: none !important; }
+
 @media print {
+    .scroll-assist-bar, .scroll-assist-origin { display: none !important; }
     .app-sidebar, .app-topbar, .app-scrim, .app-notif-panel { display: none !important; }
     .app-main { margin-left: 0 !important; padding-top: 0 !important; }
 }
