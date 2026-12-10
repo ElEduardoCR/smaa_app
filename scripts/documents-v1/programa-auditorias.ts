@@ -1,8 +1,8 @@
 /** Programa de auditorías ISO-F-17/2026/0001 con el calendario acordado el 10-dic-2026:
  *  - Antes de la certificación, dos auditorías internas: AI-2026-01 (realizada) y AI-2027-01 en la primera semana
- *    de noviembre de 2027. La certificación externa es en febrero de 2028 (el organismo confirma el día).
- *  - Desde la certificación: dos auditorías internas al año (mayo y noviembre), vigilancia externa cada año y
- *    recertificación al tercer año.
+ *    de enero de 2027. La certificación externa es en febrero de 2027 (el organismo confirma el día).
+ *  - Desde la certificación: dos auditorías internas al año (enero, antes de cada auditoría externa, y julio),
+ *    vigilancia externa cada año y recertificación al tercer año.
  *  El formato ISO-F-17 no tenía el tipo «Externa de recertificación»: se agrega y emite versión nueva (la anterior
  *  queda obsoleta). La captura guarda una revisión nueva; la anterior queda en su historial.
  *
@@ -53,27 +53,27 @@ function programValues(current: DigitalValues): DigitalValues {
     if (!done) throw new Error(`${FOLIO}: no está la fila de AI-2026-01.`);
     return {
         ...current,
-        periodo: 'Diciembre de 2026 a febrero de 2031: preparación, certificación (febrero de 2028) y su primer ciclo de tres años, hasta la recertificación.',
-        objetivo: 'Verificar que el SGC cumple ISO 9001 y los requisitos de SMAA, preparar la certificación de febrero de 2028, verificar la eficacia de las acciones correctivas y mantener la certificación durante su ciclo de tres años.',
-        'criterios-programacion': 'Antes de la certificación se hacen dos auditorías internas completas: AI-2026-01 (realizada) y AI-2027-01 en la primera semana de noviembre de 2027. La auditoría externa de certificación es en febrero de 2028; el organismo confirma los días. Desde la certificación: dos auditorías internas completas al año, en la primera semana de mayo y de noviembre; una auditoría externa de vigilancia cada año (febrero de 2029 y de 2030) y la de recertificación al tercer año (febrero de 2031). Todos los procesos se auditan al menos una vez al año. Los procesos de Coordinación ISO los audita alguien distinto del Coordinador ISO. Las fechas exactas de cada auditoría interna se fijan en su plan (PGR-ISO-01).',
+        periodo: 'Diciembre de 2026 a febrero de 2030: preparación, certificación (febrero de 2027) y su primer ciclo de tres años, hasta la recertificación.',
+        objetivo: 'Verificar que el SGC cumple ISO 9001 y los requisitos de SMAA, preparar la certificación de febrero de 2027, verificar la eficacia de las acciones correctivas y mantener la certificación durante su ciclo de tres años.',
+        'criterios-programacion': 'Antes de la certificación se hacen dos auditorías internas completas: AI-2026-01 (realizada) y AI-2027-01 en la primera semana de enero de 2027. La auditoría externa de certificación es en febrero de 2027; el organismo confirma los días. Desde la certificación: dos auditorías internas completas al año, en la primera semana de enero (antes de cada auditoría externa) y en la primera de julio; una auditoría externa de vigilancia cada año (febrero de 2028 y de 2029) y la de recertificación al tercer año (febrero de 2030). Todos los procesos se auditan al menos una vez al año. Los procesos de Coordinación ISO los audita alguien distinto del Coordinador ISO. Las fechas exactas de cada auditoría interna se fijan en su plan (PGR-ISO-01).',
         programa: [
             done,
-            row({ 'numero-auditoria': 'AI-2027-01', tipo: 'Interna completa', procesos: ALL, requisitos: `${ISO}, y eficacia de las RAC de AI-2026-01`,
-                'fecha-programada': '2027-11-01', 'auditor-lider': LEAD, equipo: 'Ernesto Macías Sánchez y tercer auditor (RAC-2026-08)',
-                observaciones: 'Primera semana de noviembre de 2027 (01 al 05/11). Segunda auditoría interna antes de la certificación; verifica la eficacia de las RAC, incluidas las mayores RAC-2026-01 y RAC-2026-02.' }),
-            external('EXT-2028-E1', 'Externa de certificación (etapa 1)', '2028-02-01', 'Revisión documental y preparación', 'Febrero de 2028; el organismo confirma el día.'),
-            external('EXT-2028-E2', 'Externa de certificación (etapa 2)', '2028-02-01', 'ISO 9001', 'Febrero de 2028, después de la etapa 1; el organismo confirma el día.'),
-            internal('AI-2028-01', '2028-05-02', 'mayo de 2028', 'Primer año certificado: dos auditorías internas al año.'),
-            internal('AI-2028-02', '2028-11-01', 'noviembre de 2028', 'Antes de la primera vigilancia.'),
-            external('EXT-2029-V1', 'Externa de vigilancia', '2029-02-01', 'ISO 9001', 'Primera vigilancia; febrero de 2029, el organismo confirma el día.'),
-            internal('AI-2029-01', '2029-05-02', 'mayo de 2029'),
-            internal('AI-2029-02', '2029-11-01', 'noviembre de 2029', 'Antes de la segunda vigilancia.'),
-            external('EXT-2030-V2', 'Externa de vigilancia', '2030-02-01', 'ISO 9001', 'Segunda vigilancia; febrero de 2030, el organismo confirma el día.'),
-            internal('AI-2030-01', '2030-05-02', 'mayo de 2030'),
-            internal('AI-2030-02', '2030-11-01', 'noviembre de 2030', 'Antes de la recertificación.'),
-            external('EXT-2031-R', RECERT, '2031-02-03', 'ISO 9001', 'Recertificación al tercer año, antes de que venza el certificado; el organismo confirma el día.'),
+            row({ 'numero-auditoria': 'AI-2027-01', tipo: 'Interna completa', procesos: ALL, requisitos: `${ISO}, e implementación y eficacia de las RAC de AI-2026-01`,
+                'fecha-programada': '2027-01-04', 'auditor-lider': LEAD, equipo: 'Ernesto Macías Sánchez y tercer auditor (RAC-2026-08)',
+                observaciones: 'Primera semana de enero de 2027 (04 al 07/01), plan PGR-ISO-01/2026/0002. Segunda auditoría interna antes de la certificación; verifica la implementación de las RAC y, donde ya se pueda, su eficacia, empezando por las mayores RAC-2026-01 y RAC-2026-02.' }),
+            external('EXT-2027-E1', 'Externa de certificación (etapa 1)', '2027-02-02', 'Revisión documental y preparación', 'Febrero de 2027; el organismo confirma el día.'),
+            external('EXT-2027-E2', 'Externa de certificación (etapa 2)', '2027-02-02', 'ISO 9001', 'Febrero de 2027, después de la etapa 1; el organismo confirma el día.'),
+            internal('AI-2027-02', '2027-07-05', 'julio de 2027', 'Primer año certificado: dos auditorías internas al año.'),
+            internal('AI-2028-01', '2028-01-03', 'enero de 2028', 'Antes de la primera vigilancia.'),
+            external('EXT-2028-V1', 'Externa de vigilancia', '2028-02-01', 'ISO 9001', 'Primera vigilancia; febrero de 2028, el organismo confirma el día.'),
+            internal('AI-2028-02', '2028-07-03', 'julio de 2028'),
+            internal('AI-2029-01', '2029-01-02', 'enero de 2029', 'Antes de la segunda vigilancia.'),
+            external('EXT-2029-V2', 'Externa de vigilancia', '2029-02-01', 'ISO 9001', 'Segunda vigilancia; febrero de 2029, el organismo confirma el día.'),
+            internal('AI-2029-02', '2029-07-02', 'julio de 2029'),
+            internal('AI-2030-01', '2030-01-07', 'enero de 2030', 'Antes de la recertificación.'),
+            external('EXT-2030-R', RECERT, '2030-02-01', 'ISO 9001', 'Recertificación al tercer año, antes de que venza el certificado; el organismo confirma el día.'),
         ],
-        cumplimiento: 'AI-2026-01 realizada en la fecha programada con los 13 procesos. El programa se formaliza el 08/12/2026 como corrección de RAC-2026-08. El 10/12/2026 se ajusta al calendario de certificación: segunda auditoría interna en la primera semana de noviembre de 2027 y certificación en febrero de 2028; se retira la auditoría de seguimiento de febrero de 2027, porque la eficacia de las RAC se verifica en su seguimiento y en AI-2027-01.',
+        cumplimiento: 'AI-2026-01 realizada en la fecha programada con los 13 procesos. El programa se formaliza el 08/12/2026 como corrección de RAC-2026-08. El 10/12/2026 se ajusta al calendario de certificación: segunda auditoría interna en la primera semana de enero de 2027 y certificación en febrero de 2027 (corrige la revisión 3, que las ponía en noviembre de 2027 y febrero de 2028); se retira la auditoría de seguimiento de febrero de 2027, porque las RAC se verifican en su seguimiento y en AI-2027-01.',
         'fecha-elaboracion': '2026-12-10',
     };
 }
@@ -93,7 +93,7 @@ async function main() {
     const { data: actor, error: actorError } = await createClient(url, key).from('employees').select('id,full_name').eq('username', ACTOR_USERNAME).single();
     if (actorError || !actor) throw new Error(`No se encontró al usuario ${ACTOR_USERNAME}`);
     const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false },
-        global: { headers: { 'x-smaa-actor': actor.id, 'x-smaa-reason': Buffer.from('Programa de auditorías con el calendario de certificación de febrero de 2028').toString('base64') } } });
+        global: { headers: { 'x-smaa-actor': actor.id, 'x-smaa-reason': Buffer.from('Programa de auditorías con el calendario de certificación de febrero de 2027').toString('base64') } } });
     const loadForm = async () => {
         const { data, error } = await db.from('documents').select('id,folio,title,version,revision,status,template_schema').eq('folio', CODE).single();
         if (error || !data) throw new Error(`${CODE}: ${error?.message || 'no encontrado'}`);
