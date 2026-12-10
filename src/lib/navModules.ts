@@ -70,6 +70,9 @@ export const ALL_MODULES: Array<NavModule & { short: string }> = [
     { moduleCode: "corrective_actions", href: "/corrective-actions", title: "Acciones correctivas (RAC)", short: "Acciones correctivas",
       desc: "Seguimiento de cada RAC: avance por acción, vencimientos, verificación de eficacia y cierre.",
       Icon: "ClipboardCheck", color: "rose", category: "Calidad", badge: "NUEVO" },
+    { moduleCode: "analytics", href: "/analytics", title: "Analítica del SGC", short: "Analítica",
+      desc: "Seguimiento de las partes interesadas: indicadores calculados con los datos del ERP y descarga a Excel.",
+      Icon: "BarChart3", color: "sky", category: "Calidad", badge: "NUEVO" },
 
     { moduleCode: "documents", href: "/documents", title: "Control de Documentos", short: "Documentos",
       desc: "Documentos y formatos del sistema de gestión, con códigos y revisiones.",

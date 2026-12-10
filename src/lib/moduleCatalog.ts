@@ -240,6 +240,14 @@ export const MODULE_CATALOG: ModuleDef[] = [
         ],
     },
     {
+        code: 'analytics',
+        label: 'Analítica del SGC',
+        routePrefix: 'analytics',
+        actions: [
+            { key: 'can_view', label: 'Ver y descargar' },
+        ],
+    },
+    {
         code: 'settings',
         label: 'Configuración empresa',
         routePrefix: 'settings',
