@@ -212,7 +212,8 @@ export default function SuppliersPage() {
                     email: data.email || null,
                     phone: data.phone || null,
                     address: data.address || null,
-                    constancia_pdf_url: pdfUrl,
+                    // Sin archivo nuevo no se manda el campo: mandar null borraba la Constancia ya guardada.
+                    ...(pdfUrl ? { constancia_pdf_url: pdfUrl } : {}),
                 });
                 setMessage({ type: 'success', text: "Proveedor actualizado." });
             } else {

@@ -9,6 +9,7 @@ import { assertDigitalId, readDigitalTemplate } from '@/lib/documents/validation
 import { generateDigitalPdf } from '@/lib/documents/pdf';
 import { signDigitalPdf, uploadDigitalPdf } from '@/lib/documents/storage';
 import { loadDigitalDocument, persistDigitalEntry, type PersistDigitalEntryInput } from '@/lib/documents/entryStore';
+import { recordSummary } from '@/lib/documents/catalogCategories';
 
 export type DigitalEntrySummary = {
     id: string;
@@ -54,6 +55,27 @@ export async function listDigitalEntriesAction(documentId: string): Promise<Digi
             .eq('document_id', documentId).order('updated_at', { ascending: false }).order('id').range(offset, offset + 199);
         if (error) throw new Error(`No se pudieron consultar las capturas: ${error.message}`);
         entries.push(...(data || []) as DigitalEntrySummary[]);
+        if (!data || data.length < 200) break;
+    }
+    return entries;
+}
+
+/** Registro (captura) en el catálogo de Control de Documentos, con un texto corto para reconocerlo. */
+export type CatalogEntry = Pick<DigitalEntrySummary, 'id' | 'document_id' | 'folio' | 'revision' | 'status' | 'updated_at' | 'created_by_name'> & { summary: string };
+
+/** Todas las capturas, para buscarlas y filtrarlas junto con los documentos. */
+export async function listCatalogEntriesAction(): Promise<CatalogEntry[]> {
+    await requireDocuments();
+    const db = getServerSupabase();
+    const entries: CatalogEntry[] = [];
+    for (let offset = 0; ; offset += 200) {
+        const { data, error } = await db.from('document_entries').select('id,document_id,folio,revision,status,updated_at,created_by_name,values')
+            .order('updated_at', { ascending: false }).order('id').range(offset, offset + 199);
+        if (error) throw new Error(`No se pudieron consultar los registros: ${error.message}`);
+        for (const row of (data || []) as (Omit<CatalogEntry, 'summary'> & { values: DigitalValues | null })[]) {
+            const { values, ...rest } = row;
+            entries.push({ ...rest, summary: recordSummary(values) });
+        }
         if (!data || data.length < 200) break;
     }
     return entries;

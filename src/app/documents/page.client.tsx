@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { listControlledDocumentsAction } from '@/app/actions/documentAccess';
+import { listCatalogEntriesAction, type CatalogEntry } from '@/app/actions/digitalDocuments';
+import { CATALOG_CATEGORIES, documentCategories, recordCategories, type CatalogCategory } from '@/lib/documents/catalogCategories';
 import {
     ArrowLeft, FileText, Plus, RefreshCw, Eye, Search, Filter, BookOpen
 } from "lucide-react";
@@ -27,11 +29,20 @@ const STATUS_STYLES: Record<string, string> = {
     approved: "bg-emerald-500/10 text-emerald-300 border-emerald-500/30",
     obsolete: "bg-rose-500/10 text-rose-300 border-rose-500/30",
     pending_obsolete: "bg-violet-500/10 text-violet-300 border-violet-500/30",
+    finalized: "bg-sky-500/10 text-sky-300 border-sky-500/30",
 };
 const STATUS_LABEL: Record<string, string> = {
     draft: "Borrador", in_review: "En revisión", approved: "Vigente",
-    obsolete: "Obsoleto", pending_obsolete: "Por obsolescer",
+    obsolete: "Obsoleto", pending_obsolete: "Por obsolescer", finalized: "Finalizado",
 };
+
+/** Un renglón del catálogo: documento controlado o registro (captura de un formato). */
+type Row =
+    | { kind: 'doc'; key: string; doc: Document; categories: CatalogCategory[] }
+    | { kind: 'record'; key: string; entry: CatalogEntry; form: Document | undefined; categories: CatalogCategory[] };
+type CategoryFilter = 'all' | CatalogCategory;
+const CATEGORY_KEYS = new Set<string>(CATALOG_CATEGORIES.map(c => c.key));
+const displayDate = (value: string | null) => value ? new Date(value).toLocaleDateString() : "—";
 
 export default function DocumentsIndex({ canCreate }: { canCreate: boolean }) {
     const [docs, setDocs] = useState<Document[]>([]);
@@ -40,31 +51,63 @@ export default function DocumentsIndex({ canCreate }: { canCreate: boolean }) {
     const [filterType, setFilterType] = useState("all");
     const [filterStatus, setFilterStatus] = useState("all");
     const [filterArea, setFilterArea] = useState("all");
+    const [category, setCategory] = useState<CategoryFilter>("all");
+    const [entries, setEntries] = useState<CatalogEntry[]>([]);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     const load = async () => {
         setLoading(true);
         setErrorMessage(null);
         try {
-            setDocs(await listControlledDocumentsAction());
+            const [documents, records] = await Promise.all([listControlledDocumentsAction(), listCatalogEntriesAction()]);
+            setDocs(documents);
+            setEntries(records);
         } catch { setErrorMessage('No se pudo cargar el catálogo. Usa Actualizar para intentarlo nuevamente.'); }
         finally { setLoading(false); }
     };
-    useEffect(() => { load(); }, []);
+    useEffect(() => {
+        // La categoría se guarda en la dirección (?categoria=minutas) para poder compartir el enlace.
+        const initial = new URLSearchParams(window.location.search).get('categoria');
+        if (initial && CATEGORY_KEYS.has(initial)) setCategory(initial as CatalogCategory);
+        load();
+    }, []);
+    const chooseCategory = (next: CategoryFilter) => {
+        setCategory(next);
+        const url = new URL(window.location.href);
+        if (next === 'all') url.searchParams.delete('categoria'); else url.searchParams.set('categoria', next);
+        window.history.replaceState(null, '', url);
+    };
 
-    const filtered = docs.filter(d => {
-        if (filterType !== "all" && d.type?.code !== filterType) return false;
-        if (filterStatus !== "all" && d.status !== filterStatus) return false;
-        if (filterArea !== "all" && d.area !== filterArea) return false;
+    const rows = useMemo<Row[]>(() => {
+        const byId = new Map(docs.map(d => [d.id, d]));
+        return [
+            ...docs.map(doc => ({ kind: 'doc' as const, key: doc.id, doc, categories: documentCategories(doc) })),
+            ...entries.map(entry => {
+                const form = byId.get(entry.document_id);
+                return { kind: 'record' as const, key: entry.id, entry, form, categories: recordCategories(form?.folio || entry.folio.split('/')[0]) };
+            }),
+        ];
+    }, [docs, entries]);
+
+    // Búsqueda, área, tipo y estatus; la categoría se aplica aparte para poder contar cada una.
+    const matching = rows.filter(row => {
+        const doc = row.kind === 'doc' ? row.doc : row.form;
+        const status = row.kind === 'doc' ? row.doc.status : row.entry.status;
+        if (filterType !== "all" && doc?.type?.code !== filterType) return false;
+        if (filterStatus !== "all" && status !== filterStatus) return false;
+        if (filterArea !== "all" && doc?.area !== filterArea) return false;
         if (search) {
             const s = search.toLowerCase();
-            return d.title.toLowerCase().includes(s)
-                || d.folio.toLowerCase().includes(s)
-                || (d.type?.name || "").toLowerCase().includes(s)
-                || (d.area || "").toLowerCase().includes(s);
+            const text = row.kind === 'doc'
+                ? [row.doc.title, row.doc.folio, row.doc.type?.name, row.doc.area]
+                : [row.entry.folio, row.entry.summary, row.entry.created_by_name, row.form?.title, row.form?.folio, row.form?.area];
+            return text.some(value => (value || "").toLowerCase().includes(s));
         }
         return true;
     });
+    const counts = new Map<CatalogCategory, number>();
+    for (const row of matching) for (const c of row.categories) counts.set(c, (counts.get(c) || 0) + 1);
+    const filtered = category === 'all' ? matching : matching.filter(row => row.categories.includes(category));
 
     const types = Array.from(new Set(docs.map(d => d.type?.code).filter(Boolean))) as string[];
     const areas = Array.from(new Set(docs.map(d => d.area).filter(Boolean))) as string[];
@@ -83,7 +126,7 @@ export default function DocumentsIndex({ canCreate }: { canCreate: boolean }) {
                                 <BookOpen className="w-8 h-8 text-violet-400" />
                                 Control de Documentos
                             </h1>
-                            <p className="text-neutral-400 text-sm mt-1">SMAA S.A. de C.V. · {docs.length} documentos y formatos · Ordenados por importancia y proceso.</p>
+                            <p className="text-neutral-400 text-sm mt-1">SMAA S.A. de C.V. · {docs.length} documentos y formatos · {entries.length} registros · Ordenados por importancia y proceso.</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -126,9 +169,25 @@ export default function DocumentsIndex({ canCreate }: { canCreate: boolean }) {
                             <option value="approved">Vigente</option>
                             <option value="pending_obsolete">Por obsolescer</option>
                             <option value="obsolete">Obsoleto</option>
+                            <option value="finalized">Finalizado (registros)</option>
                         </select>
                     </div>
                 </div>
+
+                <nav aria-label="Categorías del catálogo" className="flex flex-wrap items-center gap-2">
+                    <button type="button" aria-pressed={category === 'all'} onClick={() => chooseCategory('all')} className={cn("min-h-10 rounded-full border px-4 py-1.5 text-sm transition-colors", category === 'all' ? "border-violet-400 bg-violet-500/20 text-white" : "border-neutral-700 bg-neutral-900/50 text-neutral-300 hover:border-neutral-500")}>
+                        Todo <span className="ml-1 text-xs text-neutral-400">{matching.length}</span>
+                    </button>
+                    {CATALOG_CATEGORIES.map((c, index) => (
+                        <span key={c.key} className="contents">
+                            {index === 5 ? <span aria-hidden className="mx-1 h-6 w-px bg-neutral-700" /> : null}
+                            <button type="button" title={c.hint} aria-pressed={category === c.key} onClick={() => chooseCategory(c.key)} className={cn("min-h-10 rounded-full border px-4 py-1.5 text-sm transition-colors", category === c.key ? "border-violet-400 bg-violet-500/20 text-white" : "border-neutral-700 bg-neutral-900/50 text-neutral-300 hover:border-neutral-500")}>
+                                {c.label} <span className="ml-1 text-xs text-neutral-400">{counts.get(c.key) || 0}</span>
+                            </button>
+                        </span>
+                    ))}
+                </nav>
+                {category !== 'all' ? <p className="-mt-3 text-sm text-neutral-400">{CATALOG_CATEGORIES.find(c => c.key === category)?.hint}</p> : null}
 
                 <div className="bg-neutral-800/40 border border-neutral-700/50 rounded-3xl overflow-hidden">
                     <div className="overflow-x-auto">
@@ -151,32 +210,62 @@ export default function DocumentsIndex({ canCreate }: { canCreate: boolean }) {
                                 ) : filtered.length === 0 ? (
                                     <tr><td colSpan={8} className="px-6 py-12 text-center text-neutral-400">
                                         <FileText className="w-10 h-10 mx-auto mb-3 opacity-40" />
-                                        <p className="text-lg text-neutral-300 font-medium">No hay documentos</p>
-                                        <p className="text-sm mt-1">Crea el primero con el botón de arriba.</p>
+                                        <p className="text-lg text-neutral-300 font-medium">{rows.length ? "Nada coincide con los filtros" : "No hay documentos"}</p>
+                                        <p className="text-sm mt-1">{rows.length ? "Cambia la categoría, la búsqueda o los filtros." : "Crea el primero con el botón de arriba."}</p>
                                     </td></tr>
-                                ) : filtered.map(d => (
-                                    <tr key={d.id} className="hover:bg-neutral-800/80 transition-colors group">
+                                ) : filtered.map(row => row.kind === 'doc' ? (
+                                    <tr key={row.key} className="hover:bg-neutral-800/80 transition-colors group">
                                         <td className="px-4 py-3 whitespace-nowrap">
                                             <span className="font-mono font-medium text-violet-300 bg-violet-500/10 px-2.5 py-1 rounded-md border border-violet-500/20">
-                                                {d.folio}
+                                                {row.doc.folio}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-xs text-neutral-300 min-w-[9rem]">
-                                            <div>{kindLabel[d.digital_kind || ''] || d.type?.name || "—"}</div>
-                                            <div className="text-xs text-neutral-400">{d.area || d.type?.code}</div>
+                                            <div>{row.categories.includes('instrucciones') ? 'Instrucción de trabajo' : kindLabel[row.doc.digital_kind || ''] || row.doc.type?.name || "—"}</div>
+                                            <div className="text-xs text-neutral-400">{row.doc.area || row.doc.type?.code}</div>
                                         </td>
-                                        <td className="px-4 py-3 text-neutral-200 min-w-[14rem]">{d.title}</td>
-                                        <td className="px-4 py-3 text-neutral-300 font-mono whitespace-nowrap">v{d.version}</td>
-                                        <td className="px-4 py-3 text-neutral-400 text-xs hidden md:table-cell whitespace-nowrap">{d.effective_date ? new Date(d.effective_date).toLocaleDateString() : "—"}</td>
-                                        <td className="px-4 py-3 text-neutral-400 text-xs hidden lg:table-cell whitespace-nowrap">{d.next_review_date ? new Date(d.next_review_date).toLocaleDateString() : "—"}</td>
+                                        <td className="px-4 py-3 text-neutral-200 min-w-[14rem]">{row.doc.title}</td>
+                                        <td className="px-4 py-3 text-neutral-300 font-mono whitespace-nowrap">v{row.doc.version}</td>
+                                        <td className="px-4 py-3 text-neutral-400 text-xs hidden md:table-cell whitespace-nowrap">{displayDate(row.doc.effective_date)}</td>
+                                        <td className="px-4 py-3 text-neutral-400 text-xs hidden lg:table-cell whitespace-nowrap">{displayDate(row.doc.next_review_date)}</td>
                                         <td className="px-4 py-3 whitespace-nowrap">
-                                            <span className={cn("px-2.5 py-1 rounded-full text-xs font-semibold border", STATUS_STYLES[d.status])}>
-                                                {STATUS_LABEL[d.status] || d.status}
+                                            <span className={cn("px-2.5 py-1 rounded-full text-xs font-semibold border", STATUS_STYLES[row.doc.status])}>
+                                                {STATUS_LABEL[row.doc.status] || row.doc.status}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 text-right whitespace-nowrap">
-                                            <Link href={`/documents/${d.id}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-400 hover:text-violet-300 bg-violet-500/10 hover:bg-violet-500/20 px-3 py-1.5 rounded-lg border border-violet-500/20">
+                                            <Link href={`/documents/${row.doc.id}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-400 hover:text-violet-300 bg-violet-500/10 hover:bg-violet-500/20 px-3 py-1.5 rounded-lg border border-violet-500/20">
                                                 <Eye className="w-3.5 h-3.5" /> Ver
+                                            </Link>
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    <tr key={row.key} className="hover:bg-neutral-800/80 transition-colors group">
+                                        <td className="px-4 py-3 whitespace-nowrap">
+                                            <span className="font-mono font-medium text-sky-300 bg-sky-500/10 px-2.5 py-1 rounded-md border border-sky-500/20">
+                                                {row.entry.folio}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-xs text-neutral-300 min-w-[9rem]">
+                                            <div>{row.categories.includes('minutas') ? 'Minuta / asistencia' : 'Registro'}</div>
+                                            <div className="text-xs text-neutral-400">{row.form?.area || row.form?.folio}</div>
+                                        </td>
+                                        <td className="px-4 py-3 text-neutral-200 min-w-[14rem]">
+                                            {row.form?.title || 'Formato'}
+                                            {row.entry.summary ? <div className="mt-0.5 text-xs text-neutral-400">{row.entry.summary}</div> : null}
+                                            <div className="mt-0.5 text-xs text-neutral-400">{row.entry.created_by_name} · actualizado {displayDate(row.entry.updated_at)}</div>
+                                        </td>
+                                        <td className="px-4 py-3 text-neutral-300 font-mono whitespace-nowrap">rev. {row.entry.revision}</td>
+                                        <td className="px-4 py-3 text-neutral-400 text-xs hidden md:table-cell whitespace-nowrap">—</td>
+                                        <td className="px-4 py-3 text-neutral-400 text-xs hidden lg:table-cell whitespace-nowrap">—</td>
+                                        <td className="px-4 py-3 whitespace-nowrap">
+                                            <span className={cn("px-2.5 py-1 rounded-full text-xs font-semibold border", STATUS_STYLES[row.entry.status])}>
+                                                {STATUS_LABEL[row.entry.status] || row.entry.status}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                                            <Link href={`/documents/${row.entry.document_id}?entry=${row.entry.id}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-300 hover:text-sky-200 bg-sky-500/10 hover:bg-sky-500/20 px-3 py-1.5 rounded-lg border border-sky-500/20">
+                                                <Eye className="w-3.5 h-3.5" /> Abrir
                                             </Link>
                                         </td>
                                     </tr>
