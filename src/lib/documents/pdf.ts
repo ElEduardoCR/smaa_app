@@ -54,7 +54,8 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
     const shortDate = date.toLocaleString('es-MX', { timeZone: 'America/Chihuahua', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
     const consultation = template.captureEnabled === false;
     const status = input.status === 'blank' ? (consultation ? input.documentStatus === 'approved' ? 'DOCUMENTO VIGENTE'
-        : input.documentStatus === 'in_review' ? 'PARA FIRMA DE APROBACIÓN' : 'BORRADOR DOCUMENTAL' : 'FORMATO EN BLANCO')
+        // La copia en revisión es la que se imprime, se firma y se escanea como aprobada: no lleva leyenda.
+        : input.documentStatus === 'in_review' ? '' : 'BORRADOR DOCUMENTAL' : 'FORMATO EN BLANCO')
         : input.status === 'draft' ? 'BORRADOR' : 'FINALIZADO';
     // La copia que se imprime para firmar (en revisión) no lleva la marca de borrador.
     const draftMark = input.status === 'draft' || (consultation && input.status === 'blank' && !['approved', 'in_review'].includes(input.documentStatus || ''));
@@ -89,7 +90,7 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(9);
         pdf.text(text(template.code), margin, 22);
-        pdf.text(status, width - margin, 22, { align: 'right' });
+        if (status) pdf.text(status, width - margin, 22, { align: 'right' });
         pdf.setFontSize(12);
         const titleLines = pdf.splitTextToSize(text(template.title), contentWidth);
         pdf.text(titleLines.slice(0, 2), margin, 28.5);
@@ -489,7 +490,7 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(7);
         pdf.setTextColor(...MUTED);
-        pdf.text(text(`${input.folio === template.code ? template.code : `${template.code} · ${input.folio}`} · ${status}`), margin, height - 10);
+        pdf.text(text([input.folio === template.code ? template.code : `${template.code} · ${input.folio}`, status].filter(Boolean).join(' · ')), margin, height - 10);
         pdf.text(`Página ${page} de ${pages}`, width - margin, height - 10, { align: 'right' });
         if (page === pages && referenceFooter) pdf.text(text(referenceFooter), margin, height - 6);
     }
