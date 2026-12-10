@@ -7,9 +7,10 @@ import {
     getControlledDocumentAction, changeControlledDocumentStatusAction, obsoleteControlledDocumentAction,
     signControlledDocumentAction, deleteControlledDocumentAction,
 } from '@/app/actions/documentAccess';
+import { getDigitalVersionPdfAction } from '@/app/actions/digitalDocuments';
 import {
     ArrowLeft, BookOpen, Save, RefreshCw, Edit2, CheckCircle2, X, Lock, History,
-    Shield, ShieldCheck, FileText, Loader2, AlertCircle, ChevronDown, ChevronUp
+    Shield, ShieldCheck, FileText, Loader2, AlertCircle, ChevronDown, ChevronUp, Printer
 } from "lucide-react";
 import clsx from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -84,6 +85,15 @@ export default function DocumentDetailPage({
     const flash = (type: "error" | "success" | "info", text: string) => {
         setMsg({ type, text });
         setTimeout(() => setMsg(null), 4000);
+    };
+    const openVersionPdf = async (versionId: string) => {
+        const popup = window.open('about:blank', '_blank');
+        if (popup) popup.opener = null;
+        try {
+            const url = await getDigitalVersionPdfAction(doc!.id, versionId);
+            if (popup) popup.location.href = url;
+            else flash("info", "El PDF está listo. Permite las ventanas emergentes para abrirlo.");
+        } catch (e) { popup?.close(); flash("error", e instanceof Error ? e.message : "No se pudo generar el PDF de la versión."); }
     };
 
     const changeStatus = async (newStatus: string) => {
@@ -267,15 +277,17 @@ export default function DocumentDetailPage({
                             <History className="w-4 h-4 text-violet-400" /> Historial de versiones
                         </h3>
                         {versions.length === 0 ? (
-                            <p className="text-sm text-neutral-500 text-center py-6">Sin versiones anteriores. Las versiones se guardan automáticamente cuando editas un documento aprobado.</p>
+                            <p className="text-sm text-neutral-500 text-center py-6">Sin versiones anteriores. Cada cambio guarda aquí la versión que sustituye, marcada como obsoleta.</p>
                         ) : (
                             <ul className="space-y-2">
                                 {versions.map(v => (
                                     <li key={v.id} className="bg-neutral-900/40 p-3 rounded-xl border border-neutral-700/30">
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="font-mono text-violet-300 text-xs">v{v.version}</span>
+                                            <span className="font-mono text-violet-300 text-xs">v{v.version} · rev. {v.revision}</span>
+                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded border bg-rose-500/10 text-rose-300 border-rose-500/30">Obsoleta</span>
                                             <span className="text-sm text-white font-medium">{v.title}</span>
-                                            <span className="text-[10px] text-neutral-500 ml-auto">{new Date(v.changed_at).toLocaleString()}</span>
+                                            <span className="text-[10px] text-neutral-500 ml-auto">Sustituida el {new Date(v.changed_at).toLocaleString()}</span>
+                                            <button onClick={() => void openVersionPdf(v.id)} className="text-xs bg-neutral-700/60 hover:bg-neutral-700 text-neutral-200 px-2 py-1 rounded-lg flex items-center gap-1"><Printer className="w-3.5 h-3.5" /> PDF</button>
                                         </div>
                                         {v.change_summary && <p className="text-xs text-neutral-400 mt-1">{v.change_summary}</p>}
                                         {v.changed_by && <p className="text-[10px] text-neutral-500">por {v.changed_by}</p>}

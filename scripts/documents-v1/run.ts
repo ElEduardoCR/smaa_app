@@ -21,7 +21,7 @@ import { digitalTemplateContent } from '../../src/lib/documents/catalog';
 import { generateDigitalPdf } from '../../src/lib/documents/pdf';
 import { initialDigitalValues, sameCaptureShape, type DigitalTemplate, type DigitalValues } from '../../src/lib/documents/schema';
 import { readDigitalTemplate, validateDigitalValues } from '../../src/lib/documents/validation';
-import { ACTOR_USERNAME, VERSION } from './common';
+import { ACTOR_USERNAME, issueNewVersion, VERSION } from './common';
 import { DELETED_CODES, transformTemplates, type Pending } from './content';
 import { CAPTURE_EDITS, editCapture } from './captures';
 
@@ -116,16 +116,11 @@ async function issueTemplates(db: SupabaseClient, docs: DocumentRow[], actorName
             const { count } = await db.from('document_entries').select('id', { count: 'exact', head: true }).eq('document_id', doc.id);
             if (count) throw new Error(`${doc.folio} tiene capturas; no puede pasar a documento de consulta.`);
         }
-        const { error } = await db.rpc('update_digital_document_content', {
-            p_document_id: doc.id, p_expected_revision: doc.revision, p_template_schema: template,
-            p_content: digitalTemplateContent(template), p_actor_name: actorName, p_change_summary: CHANGE_SUMMARY,
-        });
-        if (error) throw new Error(`${doc.folio}: ${error.message}`);
+        // La versión anterior queda obsoleta en el historial y la nueva sube de número (ya no se fuerza la 1.0).
         const status = statusFor(doc.folio, pending);
-        const { error: updateError } = await db.from('documents').update({ version: VERSION, status, needs_adaptation: false, objective: template.description })
-            .eq('id', doc.id).eq('revision', doc.revision + 1);
-        if (updateError) throw new Error(`${doc.folio}: ${updateError.message}`);
-        console.log(`~ ${doc.folio} v${VERSION} rev. ${doc.revision + 1} · ${status === 'draft' ? 'borrador (pendientes)' : 'para firma'}`);
+        const issued = await issueNewVersion(db, doc, template, { actorName, summary: CHANGE_SUMMARY, status,
+            extra: { needs_adaptation: false, objective: template.description } });
+        console.log(`~ ${doc.folio} v${issued.version} rev. ${issued.revision} · ${status === 'draft' ? 'borrador (pendientes)' : 'para firma'}`);
     }
     return pending;
 }

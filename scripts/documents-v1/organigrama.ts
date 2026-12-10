@@ -16,7 +16,7 @@ import { createClient } from '@supabase/supabase-js';
 import { digitalTemplateContent } from '../../src/lib/documents/catalog';
 import { generateDigitalPdf } from '../../src/lib/documents/pdf';
 import { initialDigitalValues, type DigitalTemplate } from '../../src/lib/documents/schema';
-import { ACTOR_USERNAME, VERSION } from './common';
+import { ACTOR_USERNAME, issueNewVersion, VERSION } from './common';
 import { organigrama } from './estructura';
 
 const CODE = 'DOC-RHU-01';
@@ -54,17 +54,11 @@ async function main() {
         global: { headers: { 'x-smaa-actor': actor.id, 'x-smaa-reason': Buffer.from('Actualización del organigrama DOC-RHU-01').toString('base64') } } });
     const { data: doc, error } = await db.from('documents').select('id,folio,version,revision,status,template_schema').eq('folio', CODE).single();
     if (error || !doc) throw new Error(`${CODE}: ${error?.message || 'no encontrado'}`);
-    if (doc.version !== VERSION || doc.status !== 'in_review') throw new Error(`${CODE} está en v${doc.version} (${doc.status}); se esperaba v${VERSION} para firma.`);
+    if (doc.status !== 'in_review') throw new Error(`${CODE} está en v${doc.version} (${doc.status}); se esperaba un documento para firma.`);
     const template = organigrama(doc.template_schema as DigitalTemplate);
-    const { error: rpcError } = await db.rpc('update_digital_document_content', {
-        p_document_id: doc.id, p_expected_revision: doc.revision, p_template_schema: template,
-        p_content: digitalTemplateContent(template), p_actor_name: actor.full_name, p_change_summary: CHANGE_SUMMARY,
-    });
-    if (rpcError) throw new Error(`${CODE}: ${rpcError.message}`);
-    // La RPC sube a 1.1 y deja borrador; la 1.0 nunca se firmó, así que sigue siendo la 1.0 para firma.
-    const { error: updateError } = await db.from('documents').update({ version: VERSION, status: 'in_review' }).eq('id', doc.id).eq('revision', doc.revision + 1);
-    if (updateError) throw new Error(`${CODE}: ${updateError.message}`);
-    console.log(`~ ${CODE} v${VERSION} rev. ${doc.revision + 1} · para firma`);
+    // La versión anterior queda obsoleta en el historial y la nueva sube de número.
+    const issued = await issueNewVersion(db, doc, template, { actorName: actor.full_name, summary: CHANGE_SUMMARY });
+    console.log(`~ ${CODE} v${issued.version} rev. ${issued.revision} · para firma`);
 }
 
 main().catch(error => { console.error(error instanceof Error ? error.message : error); process.exitCode = 1; });

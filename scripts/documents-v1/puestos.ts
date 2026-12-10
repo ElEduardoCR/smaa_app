@@ -17,7 +17,7 @@ import { digitalTemplateContent } from '../../src/lib/documents/catalog';
 import { generateDigitalPdf } from '../../src/lib/documents/pdf';
 import { initialDigitalValues, type DigitalSection, type DigitalTemplate } from '../../src/lib/documents/schema';
 import { readDigitalTemplate } from '../../src/lib/documents/validation';
-import { ACTOR_USERNAME, VERSION } from './common';
+import { ACTOR_USERNAME, issueNewVersion, VERSION } from './common';
 import { childTitles, ORG_CODE, organigrama, parentTitle, POSITIONS } from './estructura';
 
 const CODE = 'DOC-RHU-02';
@@ -632,19 +632,13 @@ async function main() {
     for (const code of Object.keys(TRANSFORMS)) {
         const { data: doc, error } = await db.from('documents').select('id,folio,version,revision,status,template_schema').eq('folio', code).single();
         if (error || !doc) throw new Error(`${code}: ${error?.message || 'no encontrado'}`);
-        if (doc.version !== VERSION || doc.status !== 'in_review') throw new Error(`${code} está en v${doc.version} (${doc.status}); se esperaba v${VERSION} para firma.`);
+        if (doc.status !== 'in_review') throw new Error(`${code} está en v${doc.version} (${doc.status}); se esperaba un documento para firma.`);
         planned.push({ id: doc.id, code, revision: doc.revision, template: TRANSFORMS[code](doc.template_schema as DigitalTemplate) });
     }
     for (const { id, code, revision, template } of planned) {
-        const { error: rpcError } = await db.rpc('update_digital_document_content', {
-            p_document_id: id, p_expected_revision: revision, p_template_schema: template,
-            p_content: digitalTemplateContent(template), p_actor_name: actor.full_name, p_change_summary: SUMMARIES[code],
-        });
-        if (rpcError) throw new Error(`${code}: ${rpcError.message}`);
-        // La RPC sube a 1.1 y deja borrador; la 1.0 nunca se firmó, así que sigue siendo la 1.0 para firma.
-        const { error: updateError } = await db.from('documents').update({ version: VERSION, status: 'in_review' }).eq('id', id).eq('revision', revision + 1);
-        if (updateError) throw new Error(`${code}: ${updateError.message}`);
-        console.log(`~ ${code} v${VERSION} rev. ${revision + 1} · para firma`);
+        // La versión anterior queda obsoleta en el historial y la nueva sube de número.
+        const issued = await issueNewVersion(db, { id, folio: code, revision, status: 'in_review' }, template, { actorName: actor.full_name, summary: SUMMARIES[code] });
+        console.log(`~ ${code} v${issued.version} rev. ${issued.revision} · para firma`);
     }
 }
 

@@ -1,5 +1,7 @@
 /** Datos comunes de la emisión de la versión 1.0 de los documentos del SGC. */
-import type { DigitalIssuance } from '../../src/lib/documents/schema';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { digitalTemplateContent } from '../../src/lib/documents/catalog';
+import type { DigitalIssuance, DigitalTemplate } from '../../src/lib/documents/schema';
 
 export const VERSION = '1.0';
 export const ACTOR_USERNAME = 'ecastaneda';
@@ -18,3 +20,22 @@ export const EXCLUSION_83 = 'No aplica: SMAA fabrica conforme a planos y especif
 
 /** Texto para lo que sólo la Dirección puede decidir; el documento queda en borrador. */
 export const PENDING = 'Pendiente de definir por Dirección General.';
+
+/** Emite una versión nueva de un documento con la misma RPC que la app. La versión anterior queda en el historial
+ *  (document_versions) como obsoleta, y el número de versión sube (1.0 → 1.1 → 1.2…). Nunca se regresa al número
+ *  anterior: cada cambio deja evidencia de la mejora (decisión del usuario, 10-dic-2026). La RPC deja el documento en
+ *  borrador; aquí recupera el estado que se indique (por omisión, el que tenía), porque nada de esto estaba firmado. */
+export async function issueNewVersion(db: SupabaseClient, doc: { id: string; folio: string; revision: number; status: string },
+    template: DigitalTemplate, options: { actorName: string; summary: string; status?: string; content?: string; extra?: Record<string, unknown> }): Promise<{ version: string; revision: number }> {
+    if (['obsolete', 'pending_obsolete', 'approved'].includes(doc.status) && !options.status) throw new Error(`${doc.folio} está ${doc.status}; indica el estado de la versión nueva.`);
+    const { data, error } = await db.rpc('update_digital_document_content', {
+        p_document_id: doc.id, p_expected_revision: doc.revision, p_template_schema: template,
+        p_content: options.content ?? digitalTemplateContent(template), p_actor_name: options.actorName, p_change_summary: options.summary,
+    });
+    if (error) throw new Error(`${doc.folio}: ${error.message}`);
+    const issued = data as { version: string; revision: number };
+    const { error: updateError } = await db.from('documents').update({ status: options.status ?? doc.status, ...(options.extra || {}) })
+        .eq('id', doc.id).eq('revision', issued.revision);
+    if (updateError) throw new Error(`${doc.folio}: ${updateError.message}`);
+    return issued;
+}

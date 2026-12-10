@@ -23,11 +23,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { digitalTemplateContent } from '../../src/lib/documents/catalog';
 import { generateDigitalPdf } from '../../src/lib/documents/pdf';
 import { initialDigitalValues, type DigitalRow, type DigitalSection, type DigitalTemplate, type DigitalValues } from '../../src/lib/documents/schema';
 import { readDigitalTemplate, validateDigitalValues } from '../../src/lib/documents/validation';
-import { ACTOR_USERNAME } from './common';
+import { ACTOR_USERNAME, issueNewVersion } from './common';
 
 const BUCKET = 'digital-document-pdfs';
 const ENTRY_FOLIO = 'ISO-F-19/2026/0001';
@@ -306,15 +305,9 @@ async function main() {
     const plannedCaptures = planCaptures(docs as DocRow[], entries as EntryRow[]);
 
     for (const { doc, template } of plannedTemplates) {
-        const { error: rpcError } = await db.rpc('update_digital_document_content', {
-            p_document_id: doc.id, p_expected_revision: doc.revision, p_template_schema: template,
-            p_content: digitalTemplateContent(template), p_actor_name: actor.full_name, p_change_summary: CHANGE_SUMMARY,
-        });
-        if (rpcError) throw new Error(`${doc.folio}: ${rpcError.message}`);
-        // La RPC sube a 1.1 y deja borrador; nada se ha firmado, así que cada uno conserva su versión y su estado.
-        const { error: updateError } = await db.from('documents').update({ version: doc.version, status: doc.status }).eq('id', doc.id).eq('revision', doc.revision + 1);
-        if (updateError) throw new Error(`${doc.folio}: ${updateError.message}`);
-        console.log(`~ ${doc.folio} v${doc.version} rev. ${doc.revision + 1} · ${doc.status}`);
+        // La versión anterior queda obsoleta en el historial y la nueva sube de número; conserva su estado.
+        const issued = await issueNewVersion(db, doc, template, { actorName: actor.full_name, summary: CHANGE_SUMMARY });
+        console.log(`~ ${doc.folio} v${issued.version} rev. ${issued.revision} · ${doc.status}`);
     }
 
     for (const { entry, form, values, summary } of plannedCaptures) {

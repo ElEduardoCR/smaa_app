@@ -4,6 +4,7 @@ import autoTable, { type CellHookData } from 'jspdf-autotable';
 import type { DigitalField, DigitalRow, DigitalSection, DigitalTemplate, DigitalValues } from './schema';
 import { calculateDigitalValues } from './calculations';
 import { isOrgChart, orgAreas, orgConnectors, orgLabel, orgRoots, type OrgFlow } from './orgChart';
+import { drawSmaaLogo, SYMBOL_RATIO } from './logo';
 
 export type DigitalPdfInput = {
     template: DigitalTemplate;
@@ -16,12 +17,15 @@ export type DigitalPdfInput = {
     documentStatus?: string;
     authorName: string;
     savedAt: string;
+    /** Copia de una versión sustituida: se marca como obsoleta e indica la versión que la reemplaza. */
+    obsolete?: { replacedBy: string };
 };
 
 const NAVY: [number, number, number] = [18, 33, 56];
 const ORANGE: [number, number, number] = [234, 88, 12];
 const MUTED: [number, number, number] = [87, 100, 117];
 const PALE: [number, number, number] = [247, 249, 252];
+const RED: [number, number, number] = [190, 18, 60];
 const text = (value: unknown): string => String(value ?? '')
     .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"').replace(/\u2022/g, '-').replace(/\u2192/g, ' -> ')
@@ -42,7 +46,7 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
     const height = pdf.internal.pageSize.getHeight();
     const margin = 16;
     const contentWidth = width - margin * 2;
-    const top = 48;
+    const top = 49;
     const bottom = height - 18;
     const date = new Date(input.savedAt);
     if (!Number.isFinite(date.getTime())) throw new Error('Fecha de documento no válida.');
@@ -53,54 +57,42 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
     const decorated = new Set<number>();
     const shortDate = date.toLocaleString('es-MX', { timeZone: 'America/Chihuahua', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
     const consultation = template.captureEnabled === false;
-    const status = input.status === 'blank' ? (consultation ? input.documentStatus === 'approved' ? 'DOCUMENTO VIGENTE'
-        // La copia en revisión es la que se imprime, se firma y se escanea como aprobada: no lleva leyenda.
-        : input.documentStatus === 'in_review' ? '' : 'BORRADOR DOCUMENTAL' : 'FORMATO EN BLANCO')
-        : input.status === 'draft' ? 'BORRADOR' : 'FINALIZADO';
-    // La copia que se imprime para firmar (en revisión) no lleva la marca de borrador.
-    const draftMark = input.status === 'draft' || (consultation && input.status === 'blank' && !['approved', 'in_review'].includes(input.documentStatus || ''));
+    // Las copias se imprimen limpias para firmar: sin leyendas de borrador, revisión o firma.
+    // Solo una versión sustituida lleva la marca de obsoleta (ISO 9001, 7.5.3.2).
+    const obsoleteLabel = input.obsolete ? `OBSOLETO · SUSTITUIDO POR LA v${input.obsolete.replacedBy}` : '';
 
     function decorate() {
         const page = pdf.getCurrentPageInfo().pageNumber;
         if (decorated.has(page)) return;
         decorated.add(page);
-        pdf.saveGraphicsState();
-        pdf.setGState(new GState({ opacity: 0.045 }));
+        // Encabezado: logotipo a la izquierda, razón social a la derecha y filete naranja.
+        const logoHeight = 13;
+        drawSmaaLogo(pdf, margin, 4.5, logoHeight);
         pdf.setFont('helvetica', 'bold');
-        pdf.setFontSize(66);
+        pdf.setFontSize(9);
         pdf.setTextColor(...NAVY);
-        pdf.text('SMAA', width / 2, height / 2, { align: 'center', angle: 28 });
-        if (draftMark) {
-            pdf.setFontSize(28);
-            pdf.text('BORRADOR', width / 2, height / 2 + 18, { align: 'center', angle: 28 });
-        }
-        pdf.restoreGraphicsState();
-        pdf.setFillColor(...NAVY);
-        pdf.rect(0, 0, width, 13, 'F');
-        pdf.setFillColor(...ORANGE);
-        pdf.rect(0, 13, width, 1.4, 'F');
-        pdf.setFont('helvetica', 'bold');
-        pdf.setFontSize(11);
-        pdf.setTextColor(255, 255, 255);
-        pdf.text('SMAA S.A. de C.V.', margin, 8.5);
+        pdf.text('SMAA S.A. de C.V.', width - margin, 10, { align: 'right' });
         pdf.setFont('helvetica', 'normal');
-        pdf.setFontSize(8);
-        pdf.text('CONTROL DE DOCUMENTOS', width - margin, 8.5, { align: 'right' });
+        pdf.setFontSize(7.5);
+        pdf.setTextColor(...MUTED);
+        pdf.text('SISTEMA DE GESTIÓN DE LA CALIDAD', width - margin, 14.5, { align: 'right' });
+        pdf.setFillColor(...ORANGE);
+        pdf.rect(margin, 20.2, contentWidth, 0.8, 'F');
         pdf.setTextColor(...NAVY);
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(9);
-        pdf.text(text(template.code), margin, 22);
-        if (status) pdf.text(status, width - margin, 22, { align: 'right' });
+        pdf.text(text(template.code), margin, 26.5);
+        if (obsoleteLabel) { pdf.setTextColor(...RED); pdf.text(obsoleteLabel, width - margin, 26.5, { align: 'right' }); pdf.setTextColor(...NAVY); }
         pdf.setFontSize(12);
         const titleLines = pdf.splitTextToSize(text(template.title), contentWidth);
-        pdf.text(titleLines.slice(0, 2), margin, 28.5);
+        pdf.text(titleLines.slice(0, 2), margin, 32.5);
         pdf.setFontSize(7.5);
         pdf.setFont('helvetica', 'normal');
         pdf.setTextColor(...MUTED);
-        pdf.text(text(consultation ? `Documento v${input.templateVersion} / rev. ${input.templateRevision} · ${template.normativeBaseline || template.area}` : `Formato v${input.templateVersion} / rev. ${input.templateRevision} · Captura rev. ${input.revision || '-'} · ${input.folio}`), margin, 41);
+        pdf.text(text(consultation ? `Documento v${input.templateVersion} / rev. ${input.templateRevision} · ${template.normativeBaseline || template.area}` : `Formato v${input.templateVersion} / rev. ${input.templateRevision} · Captura rev. ${input.revision || '-'} · ${input.folio}`), margin, 42.5);
         pdf.setDrawColor(218, 224, 232);
         pdf.setLineWidth(0.25);
-        pdf.line(margin, 44, width - margin, 44);
+        pdf.line(margin, 45, width - margin, 45);
     }
     decorate();
     let y = top;
@@ -485,12 +477,27 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
     const pages = pdf.getNumberOfPages();
     for (let page = 1; page <= pages; page++) {
         pdf.setPage(page);
+        // Marca de agua al final, encima de tablas y rellenos: el símbolo de SMAA, centrado y muy tenue.
+        pdf.saveGraphicsState();
+        pdf.setGState(new GState({ opacity: 0.07 }));
+        const markHeight = Math.min(contentWidth * 0.62, height * 0.42);
+        drawSmaaLogo(pdf, (width - markHeight * SYMBOL_RATIO) / 2, (height - markHeight) / 2 + 4, markHeight, { symbolOnly: true });
+        pdf.restoreGraphicsState();
+        if (obsoleteLabel) {
+            pdf.saveGraphicsState();
+            pdf.setGState(new GState({ opacity: 0.18 }));
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(64);
+            pdf.setTextColor(...RED);
+            pdf.text('OBSOLETO', width / 2, height / 2 + 12, { align: 'center', angle: 28 });
+            pdf.restoreGraphicsState();
+        }
         pdf.setDrawColor(218, 224, 232);
         pdf.line(margin, height - 14, width - margin, height - 14);
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(7);
         pdf.setTextColor(...MUTED);
-        pdf.text(text([input.folio === template.code ? template.code : `${template.code} · ${input.folio}`, status].filter(Boolean).join(' · ')), margin, height - 10);
+        pdf.text(text([input.folio === template.code ? template.code : `${template.code} · ${input.folio}`, `v${input.templateVersion}`, input.obsolete ? 'OBSOLETO' : ''].filter(Boolean).join(' · ')), margin, height - 10);
         pdf.text(`Página ${page} de ${pages}`, width - margin, height - 10, { align: 'right' });
         if (page === pages && referenceFooter) pdf.text(text(referenceFooter), margin, height - 6);
     }

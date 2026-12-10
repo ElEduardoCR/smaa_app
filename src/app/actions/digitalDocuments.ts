@@ -113,6 +113,36 @@ export async function getDigitalTemplatePdfAction(documentId: string, mode: 'inl
     return signDigitalPdf(path, `${document.folio}_Formato.pdf`, mode === 'download');
 }
 
+/** PDF de una versión anterior, generado de su copia guardada en el historial y marcado como obsoleto. */
+export async function getDigitalVersionPdfAction(documentId: string, versionId: string, mode: 'inline' | 'download' = 'inline'): Promise<string> {
+    await requireDocuments();
+    assertDigitalId(documentId, 'Documento');
+    assertDigitalId(versionId, 'Versión');
+    if (!['inline', 'download'].includes(mode)) throw new Error('Modo de PDF no válido.');
+    const db = getServerSupabase();
+    const [document, version] = await Promise.all([
+        db.from('documents').select('id,folio,version,revision').eq('id', documentId).single(),
+        db.from('document_versions').select('id,version,revision,title,template_schema,changed_at').eq('id', versionId).eq('document_id', documentId).single(),
+    ]);
+    if (document.error || !document.data) throw new Error('El documento no existe.');
+    if (version.error || !version.data) throw new Error('La versión no existe.');
+    if (!version.data.template_schema) throw new Error('Esta versión no conserva contenido digital para generar su PDF.');
+    // La sustituye la siguiente versión del historial o, si es la última, la vigente del documento.
+    const { data: next, error: nextError } = await db.from('document_versions').select('version').eq('document_id', documentId)
+        .gt('revision', version.data.revision).order('revision', { ascending: true }).limit(1);
+    if (nextError) throw new Error('No se pudo consultar el historial del documento.');
+    const replacedBy = next?.[0]?.version || document.data.version;
+    let template: DigitalTemplate;
+    try { template = readDigitalTemplate(version.data.template_schema); } catch { throw new Error('El contenido guardado de esta versión no se puede imprimir.'); }
+    const pdf = generateDigitalPdf({ template: { ...template, code: document.data.folio, title: version.data.title },
+        values: initialDigitalValues(template), folio: template.captureEnabled === false ? document.data.folio : `${document.data.folio} · EN BLANCO`,
+        templateVersion: version.data.version, templateRevision: version.data.revision, revision: 0,
+        status: 'blank', documentStatus: 'obsolete', authorName: 'Sin captura', savedAt: version.data.changed_at, obsolete: { replacedBy } });
+    const path = `versions/${document.data.id}/${version.data.id}-${pdf.sha256}.pdf`;
+    await uploadDigitalPdf(path, pdf.bytes, true);
+    return signDigitalPdf(path, `${document.data.folio}_v${version.data.version}_r${version.data.revision}_OBSOLETO.pdf`, mode === 'download');
+}
+
 export async function getDigitalSourceEvidenceAction(documentId: string, sha256: string): Promise<string> {
     await requireDocuments();
     const { template } = await loadDigitalDocument(documentId);
