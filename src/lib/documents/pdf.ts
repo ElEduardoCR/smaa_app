@@ -3,6 +3,7 @@ import jsPDF, { GState } from 'jspdf';
 import autoTable, { type CellHookData } from 'jspdf-autotable';
 import type { DigitalField, DigitalRow, DigitalSection, DigitalTemplate, DigitalValues } from './schema';
 import { calculateDigitalValues } from './calculations';
+import { isOrgChart, orgAreas, orgConnectors, orgLabel, orgRoots, type OrgFlow } from './orgChart';
 
 export type DigitalPdfInput = {
     template: DigitalTemplate;
@@ -156,6 +157,62 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
         if (scale > 0) pdf.addImage(value, 'PNG', data.cell.x + 2.5, data.cell.y + 7,
             properties.width * scale, properties.height * scale, undefined, 'FAST');
     }
+    /** Organigrama en una sola hoja: escala el diagrama al espacio libre, sin
+     *  numeración, flechas ni tabla de pasos (los puestos van en su propia tabla). */
+    function drawOrgChart(flow: OrgFlow, title?: string, introduction: string[] = []) {
+        if (!flow.nodes.length) return;
+        if (title) {
+            if (y > top) newPage();
+            heading(title);
+            for (const value of introduction) paragraph(value);
+        } else room(80);
+        const roots = orgRoots(flow), areas = orgAreas(flow);
+        const scale = Math.min(contentWidth / Math.max(flow.width, 1), Math.max(20, bottom - y - 4) / Math.max(flow.height, 1));
+        const originX = margin + (contentWidth - flow.width * scale) / 2, originY = y + 2;
+        const px = (value: number) => originX + value * scale, py = (value: number) => originY + value * scale;
+        pdf.setDrawColor(150, 160, 174); pdf.setLineWidth(0.35);
+        for (const points of orgConnectors(flow)) {
+            for (let i = 1; i < points.length; i++) pdf.line(px(points[i - 1].x), py(points[i - 1].y), px(points[i].x), py(points[i].y));
+        }
+        const WHITE: [number, number, number] = [255, 255, 255];
+        const lineHeight = (size: number) => size * 0.3528 * 1.22;
+        for (const node of flow.nodes) {
+            const x = px(node.x), boxTop = py(node.y), w = node.width * scale, h = node.height * scale;
+            const root = roots.has(node.id), area = areas.has(node.id), vacant = node.vacant === true;
+            pdf.setFillColor(...(root ? NAVY : area ? PALE : WHITE));
+            pdf.setDrawColor(...(root || area ? NAVY : vacant ? MUTED : [170, 180, 194] as [number, number, number]));
+            pdf.setLineWidth(root || area ? 0.4 : 0.3);
+            if (vacant) pdf.setLineDashPattern([1.2, 0.9], 0);
+            pdf.roundedRect(x, boxTop, w, h, 1.6, 1.6, 'FD');
+            if (vacant) pdf.setLineDashPattern([], 0);
+            if (area) { pdf.setFillColor(...ORANGE); pdf.rect(x + 1.6, boxTop, w - 3.2, 0.9, 'F'); }
+            const { title: position, details } = orgLabel(node.label);
+            let titleSize = root ? 9.5 : 8.5, detailSize = 7.5;
+            let titleLines: string[] = [], detailLines: string[] = [], block = 0;
+            for (;;) {
+                pdf.setFont('helvetica', 'bold'); pdf.setFontSize(titleSize);
+                titleLines = pdf.splitTextToSize(text(position), w - 3);
+                pdf.setFont('helvetica', vacant ? 'italic' : 'normal'); pdf.setFontSize(detailSize);
+                detailLines = details.flatMap(detail => pdf.splitTextToSize(text(detail), w - 3) as string[]);
+                block = titleLines.length * lineHeight(titleSize) + (detailLines.length ? 0.8 : 0) + detailLines.length * lineHeight(detailSize);
+                if (block <= h - 1.6 || titleSize <= 6) break;
+                titleSize -= 0.5; detailSize -= 0.5;
+            }
+            let cursor = boxTop + (h - block) / 2;
+            const write = (value: string, size: number) => {
+                pdf.text(value, x + w / 2, cursor + lineHeight(size) / 2 + size * 0.3528 * 0.35, { align: 'center' });
+                cursor += lineHeight(size);
+            };
+            pdf.setFont('helvetica', 'bold'); pdf.setFontSize(titleSize); pdf.setTextColor(...(root ? WHITE : vacant ? MUTED : NAVY));
+            for (const value of titleLines) write(value, titleSize);
+            if (detailLines.length) cursor += 0.8;
+            pdf.setFont('helvetica', vacant ? 'italic' : 'normal'); pdf.setFontSize(detailSize); pdf.setTextColor(...(root ? WHITE : MUTED));
+            for (const value of detailLines) write(value, detailSize);
+        }
+        pdf.setTextColor(...NAVY);
+        y = originY + flow.height * scale + 6;
+    }
+
     function drawFlow(flow: NonNullable<DigitalSection['flow']>, title = 'Diagrama del proceso', introduction: string[] = []) {
         if (!flow.nodes.length) return;
         const rowCoordinates = [...new Set(flow.nodes.map(node => node.y))].sort((a, b) => a - b);
@@ -282,7 +339,8 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
 
     for (const section of template.sections) {
         if (section.flow && !section.fields?.length && !section.table) {
-            drawFlow(section.flow, section.title, section.paragraphs || []);
+            if (isOrgChart(section.flow)) drawOrgChart(section.flow, section.title, section.paragraphs || []);
+            else drawFlow(section.flow, section.title, section.paragraphs || []);
             continue;
         }
         // Keep a section title, its short instructions and its first data row
@@ -360,7 +418,7 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
         room(Math.min(bottom - top, headingHeight + Math.min(instructionHeight, 60) + firstBlock));
         heading(section.title);
         for (const p of section.paragraphs || []) paragraph(p);
-        if (section.flow) drawFlow(section.flow);
+        if (section.flow) { if (isOrgChart(section.flow)) drawOrgChart(section.flow); else drawFlow(section.flow); }
         if (section.fields?.length) {
             for (const group of fieldGroups(section.fields)) {
                 const fields = group.fields;

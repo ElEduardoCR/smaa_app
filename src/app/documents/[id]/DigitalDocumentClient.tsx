@@ -8,6 +8,8 @@ import SignaturePad from '@/components/manufacturing/SignaturePad';
 import SignedScanPanel from '@/components/documents/SignedScanPanel';
 import { initialDigitalValues, type DigitalField, type DigitalRow, type DigitalSection, type DigitalTemplate, type DigitalValues } from '@/lib/documents/schema';
 import { calculateDigitalValues } from '@/lib/documents/calculations';
+import { isOrgChart } from '@/lib/documents/orgChart';
+import OrgChart from '@/components/documents/OrgChart';
 import { getDigitalRegisterValuesAction } from '@/app/actions/digitalDocumentContent';
 import { listControlledDocumentsAction } from '@/app/actions/documentAccess';
 import {
@@ -97,7 +99,7 @@ function TemplateBody({ template, values, onChange, disabled }: {
         return <section key={`${sectionIndex}-${section.title}`} className="rounded-xl border border-neutral-700 bg-neutral-800 p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-white">{section.title}</h2>
             {section.paragraphs?.map((paragraph, index) => <p key={index} className="mt-3 whitespace-pre-wrap text-sm leading-7 text-neutral-300">{paragraph}</p>)}
-            {section.flow ? <ProcessFlow flow={section.flow} title={section.title} /> : null}
+            {section.flow ? isOrgChart(section.flow) ? <OrgChart flow={section.flow} title={section.title} /> : <ProcessFlow flow={section.flow} title={section.title} /> : null}
             {section.fields?.length ? <div className="mt-5 grid gap-5 sm:grid-cols-2">{section.fields.map(field => <div key={field.key} className={field.type === 'textarea' || field.type === 'signature' ? 'sm:col-span-2' : ''}>
                 <label htmlFor={`${sectionIndex}-${field.key}`} className="mb-2 block text-sm font-medium text-neutral-200">{field.label}{field.required ? <span className="text-orange-400"> *</span> : null}</label>
                 <FieldControl id={`${sectionIndex}-${field.key}`} field={field} value={Array.isArray(values[field.key]) ? '' : values[field.key] as DigitalRow[string]} disabled={disabled} onChange={value => onChange(field.key, value)} />

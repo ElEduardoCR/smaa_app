@@ -59,12 +59,13 @@ export function readDigitalTemplate(value: unknown): DigitalTemplate {
             const flow = section.flow;
             if (!object(flow) || !Array.isArray(flow.nodes) || !Array.isArray(flow.edges) || flow.nodes.length > 200 || flow.edges.length > 600 ||
                 typeof flow.width !== 'number' || !Number.isFinite(flow.width) || flow.width <= 0 ||
-                typeof flow.height !== 'number' || !Number.isFinite(flow.height) || flow.height <= 0) throw new Error('Diagrama no válido.');
+                typeof flow.height !== 'number' || !Number.isFinite(flow.height) || flow.height <= 0 ||
+                (flow.layout !== undefined && flow.layout !== 'org')) throw new Error('Diagrama no válido.');
             const ids = new Set<string>();
             for (const node of flow.nodes) {
                 if (!object(node) || typeof node.id !== 'string' || ids.has(node.id) || typeof node.label !== 'string' || node.label.length > 2000 ||
                     !['x', 'y', 'width', 'height'].every(key => typeof node[key] === 'number' && Number.isFinite(node[key]) && Number(node[key]) >= 0) ||
-                    !node.width || !node.height) throw new Error('Paso de diagrama no válido.');
+                    !node.width || !node.height || (node.vacant !== undefined && typeof node.vacant !== 'boolean')) throw new Error('Paso de diagrama no válido.');
                 ids.add(node.id);
             }
             if (flow.edges.some(edge => !object(edge) || typeof edge.from !== 'string' || typeof edge.to !== 'string' || !ids.has(edge.from) || !ids.has(edge.to) ||

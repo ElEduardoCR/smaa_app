@@ -27,10 +27,12 @@ export type DigitalSection = {
     fields?: DigitalField[];
     table?: DigitalTable;
     flow?: {
-        nodes: { id: string; label: string; x: number; y: number; width: number; height: number; decision?: boolean }[];
+        nodes: { id: string; label: string; x: number; y: number; width: number; height: number; decision?: boolean; vacant?: boolean }[];
         edges: { from: string; to: string; label?: string }[];
         width: number;
         height: number;
+        /** 'org': organigrama (puesto y persona por caja, líneas de dependencia sin flechas). */
+        layout?: 'org';
     };
 };
 /** Persona que firma la emisión de un documento controlado. */
