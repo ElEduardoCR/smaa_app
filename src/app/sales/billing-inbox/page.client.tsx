@@ -9,6 +9,14 @@ import {
 import Link from "next/link";
 import clsx from "clsx";
 import { twMerge } from "tailwind-merge";
+import { setBillingMatchStatusAction } from "@/app/actions/billingMatches";
+
+/** Texto de un error, venga de `throw new Error` o de Supabase (objeto con `message`). */
+function errorText(e: unknown): string {
+    if (e instanceof Error) return e.message;
+    if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
+    return 'Error inesperado.';
+}
 
 function cn(...inputs: (string | undefined | null | false)[]) {
     return twMerge(clsx(inputs));
@@ -44,7 +52,7 @@ const STATUS_TABS: { key: MatchStatus | "all"; label: string }[] = [
     { key: "all", label: "Todas" },
 ];
 
-export default function BillingInboxPage() {
+export default function BillingInboxPage({ canEdit }: { canEdit: boolean }) {
     const [rows, setRows] = useState<Match[]>([]);
     const [loading, setLoading] = useState(true);
     const [statusFilter, setStatusFilter] = useState<MatchStatus | "all">("pending");
@@ -62,8 +70,8 @@ export default function BillingInboxPage() {
                 .limit(3000);
             if (error) throw error;
             setRows((data as Match[]) || []);
-        } catch (e: any) {
-            setMsg({ type: "error", text: `No se pudo cargar la bandeja: ${e.message}` });
+        } catch (e: unknown) {
+            setMsg({ type: "error", text: `No se pudo cargar la bandeja: ${errorText(e)}` });
         } finally {
             setLoading(false);
         }
@@ -85,8 +93,8 @@ export default function BillingInboxPage() {
             });
             await fetchRows();
             setStatusFilter("pending");
-        } catch (e: any) {
-            setMsg({ type: "error", text: `Falló la detección: ${e.message}` });
+        } catch (e: unknown) {
+            setMsg({ type: "error", text: `Falló la detección: ${errorText(e)}` });
         } finally {
             setDetecting(false);
         }
@@ -96,13 +104,16 @@ export default function BillingInboxPage() {
         setActingId(row.id);
         const prev = row.status;
         setRows(rs => rs.map(r => r.id === row.id ? { ...r, status: newStatus } : r));
-        const { error } = await supabase
-            .from("quotation_billing_matches")
-            .update({ status: newStatus, updated_at: new Date().toISOString() })
-            .eq("id", row.id);
-        if (error) {
+        let failure: string | null = null;
+        try {
+            const result = await setBillingMatchStatusAction(row.id, newStatus);
+            if ("error" in result) failure = result.error;
+        } catch (e: unknown) {
+            failure = errorText(e);
+        }
+        if (failure) {
             setRows(rs => rs.map(r => r.id === row.id ? { ...r, status: prev } : r));
-            setMsg({ type: "error", text: `No se pudo actualizar: ${error.message}` });
+            setMsg({ type: "error", text: `No se pudo actualizar: ${failure}` });
         }
         setActingId(null);
     };
@@ -141,13 +152,13 @@ export default function BillingInboxPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <button
+                        {canEdit && <button
                             onClick={detectNow}
                             disabled={detecting}
                             className="inline-flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-5 py-2.5 rounded-xl font-medium text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                         >
                             <Sparkles className={cn("w-4 h-4", detecting && "animate-pulse")} /> {detecting ? "Detectando…" : "Detectar ahora"}
-                        </button>
+                        </button>}
                         <button onClick={fetchRows} className="p-2 text-neutral-400 hover:text-white hover:bg-neutral-700 rounded-lg transition-colors flex items-center gap-2 text-sm font-medium" disabled={loading}>
                             <RefreshCw className={cn("w-4 h-4", loading && "animate-spin text-orange-400")} />
                         </button>
@@ -213,7 +224,7 @@ export default function BillingInboxPage() {
                                         <p className="text-lg text-neutral-300 font-medium">
                                             {statusFilter === "pending" ? "No hay emparejamientos por revisar" : "Sin registros"}
                                         </p>
-                                        <p className="text-sm mt-1">Usa "Detectar ahora" para que la IA busque qué cotizaciones ya se facturaron.</p>
+                                        <p className="text-sm mt-1">Usa &quot;Detectar ahora&quot; para que la IA busque qué cotizaciones ya se facturaron.</p>
                                     </td></tr>
                                 ) : (
                                     visible.map((r) => (
@@ -238,7 +249,9 @@ export default function BillingInboxPage() {
                                                 </span>
                                             </td>
                                             <td className="px-6 py-4 text-right">
-                                                {r.status === "pending" ? (
+                                                {r.status === "pending" && !canEdit ? (
+                                                    <span className="text-xs text-neutral-500">Pendiente</span>
+                                                ) : r.status === "pending" ? (
                                                     <div className="flex items-center justify-end gap-2">
                                                         <button
                                                             onClick={() => setStatus(r, "confirmed")}
@@ -258,12 +271,12 @@ export default function BillingInboxPage() {
                                                 ) : r.status === "confirmed" ? (
                                                     <div className="flex items-center justify-end gap-2">
                                                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 bg-emerald-500/10 px-2.5 py-1.5 rounded-lg border border-emerald-500/20"><CheckCircle className="w-3.5 h-3.5" /> Facturada</span>
-                                                        <button onClick={() => setStatus(r, "pending")} disabled={actingId === r.id} className="text-xs text-neutral-500 hover:text-neutral-300 px-2 py-1.5 rounded-lg hover:bg-neutral-700/50 disabled:opacity-50">Deshacer</button>
+                                                        {canEdit && <button onClick={() => setStatus(r, "pending")} disabled={actingId === r.id} className="text-xs text-neutral-500 hover:text-neutral-300 px-2 py-1.5 rounded-lg hover:bg-neutral-700/50 disabled:opacity-50">Deshacer</button>}
                                                     </div>
                                                 ) : (
                                                     <div className="flex items-center justify-end gap-2">
                                                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-red-300 bg-red-500/10 px-2.5 py-1.5 rounded-lg border border-red-500/20"><XCircle className="w-3.5 h-3.5" /> Rechazada</span>
-                                                        <button onClick={() => setStatus(r, "pending")} disabled={actingId === r.id} className="text-xs text-neutral-500 hover:text-neutral-300 px-2 py-1.5 rounded-lg hover:bg-neutral-700/50 disabled:opacity-50">Deshacer</button>
+                                                        {canEdit && <button onClick={() => setStatus(r, "pending")} disabled={actingId === r.id} className="text-xs text-neutral-500 hover:text-neutral-300 px-2 py-1.5 rounded-lg hover:bg-neutral-700/50 disabled:opacity-50">Deshacer</button>}
                                                     </div>
                                                 )}
                                             </td>

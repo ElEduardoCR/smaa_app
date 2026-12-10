@@ -7,6 +7,13 @@ import Link from "next/link";
 import clsx from "clsx";
 import { twMerge } from "tailwind-merge";
 
+/** Texto de un error, venga de `throw new Error` o de Supabase (objeto con `message`). */
+function errorText(e: unknown): string {
+    if (e instanceof Error) return e.message;
+    if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
+    return 'Error inesperado.';
+}
+
 function cn(...inputs: (string | undefined | null | false)[]) {
     return twMerge(clsx(inputs));
 }
@@ -43,7 +50,7 @@ const STATUS_FILTERS = [
     { key: 'duplicate', label: 'Duplicadas' },
 ];
 
-export default function InboxPage() {
+export default function InboxPage({ canEdit, canSyncEmail }: { canEdit: boolean; canSyncEmail: boolean }) {
     const [rows, setRows] = useState<InboxRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState<string>('pending');
@@ -70,8 +77,8 @@ export default function InboxPage() {
                 .limit(200);
             if (error) throw error;
             setRows((data as InboxRow[]) || []);
-        } catch (e: any) {
-            setMsg({ type: 'error', text: e.message });
+        } catch (e: unknown) {
+            setMsg({ type: 'error', text: errorText(e) });
         } finally {
             setLoading(false);
         }
@@ -91,8 +98,8 @@ export default function InboxPage() {
             if (!res.ok) throw new Error(data.error || 'Error al aprobar');
             setMsg({ type: 'success', text: `Factura registrada como orden de compra.` });
             fetchRows();
-        } catch (e: any) {
-            setMsg({ type: 'error', text: e.message });
+        } catch (e: unknown) {
+            setMsg({ type: 'error', text: errorText(e) });
         } finally {
             setBusyId(null);
         }
@@ -110,8 +117,8 @@ export default function InboxPage() {
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Error al descartar');
             fetchRows();
-        } catch (e: any) {
-            setMsg({ type: 'error', text: e.message });
+        } catch (e: unknown) {
+            setMsg({ type: 'error', text: errorText(e) });
         } finally {
             setBusyId(null);
         }
@@ -146,8 +153,8 @@ export default function InboxPage() {
                 : (data.duplicates > 0 ? 'duplicate' : filter);
             setFilter(target);
             fetchRows(target);
-        } catch (e: any) {
-            setMsg({ type: 'error', text: e.message });
+        } catch (e: unknown) {
+            setMsg({ type: 'error', text: errorText(e) });
         } finally {
             setDaySyncing(false);
         }
@@ -183,8 +190,8 @@ export default function InboxPage() {
                 const data = await res.json();
                 if (!res.ok) { fail++; errors.push(`${targets[i].supplier_name || targets[i].id}: ${data.error}`); }
                 else ok++;
-            } catch (e: any) {
-                fail++; errors.push(`${targets[i].supplier_name || targets[i].id}: ${e.message}`);
+            } catch (e: unknown) {
+                fail++; errors.push(`${targets[i].supplier_name || targets[i].id}: ${errorText(e)}`);
             }
         }
         setBulkBusy(null);
@@ -247,8 +254,8 @@ export default function InboxPage() {
                     </button>
                 </header>
 
-                {/* Búsqueda por día específico */}
-                <div className="bg-neutral-800/40 border border-neutral-700/50 rounded-3xl p-6 backdrop-blur-sm">
+                {/* Búsqueda por día específico (la ruta sólo la permite a master) */}
+                {canSyncEmail && <div className="bg-neutral-800/40 border border-neutral-700/50 rounded-3xl p-6 backdrop-blur-sm">
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                         <div className="flex items-start gap-3">
                             <div className="bg-orange-500/10 p-2.5 rounded-xl border border-orange-500/20">
@@ -278,7 +285,7 @@ export default function InboxPage() {
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>}
 
                 {msg && (
                     <div className={cn(
@@ -324,7 +331,7 @@ export default function InboxPage() {
                             )}
                         </div>
 
-                        {filter === 'pending' && pendingInFilter > 0 && (
+                        {canEdit && filter === 'pending' && pendingInFilter > 0 && (
                             <div className="flex gap-2">
                                 <button onClick={bulkApproveAll} disabled={!!bulkBusy}
                                     className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-2 rounded-xl border border-emerald-500/30 disabled:opacity-50 whitespace-nowrap">
@@ -369,12 +376,12 @@ export default function InboxPage() {
                                         <div className="bg-neutral-800/50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 border border-neutral-700"><Inbox className="w-8 h-8 text-neutral-500" /></div>
                                         {search ? (
                                             <>
-                                                <p className="text-lg text-neutral-300 font-medium">Sin coincidencias para "{search}"</p>
+                                                <p className="text-lg text-neutral-300 font-medium">Sin coincidencias para &quot;{search}&quot;</p>
                                                 <p className="text-sm mt-1">Prueba con otro término o limpia la búsqueda.</p>
                                             </>
                                         ) : (
                                             <>
-                                                <p className="text-lg text-neutral-300 font-medium">Nada en "{STATUS_FILTERS.find(s=>s.key===filter)?.label}"</p>
+                                                <p className="text-lg text-neutral-300 font-medium">Nada en &quot;{STATUS_FILTERS.find(s=>s.key===filter)?.label}&quot;</p>
                                                 <p className="text-sm mt-1">Conecta Gmail en Configuración y corre el backfill para empezar.</p>
                                             </>
                                         )}
@@ -412,7 +419,9 @@ export default function InboxPage() {
                                                 <div className="truncate text-neutral-600">{r.email_from}</div>
                                             </td>
                                             <td className="px-6 py-4 text-right space-x-2">
-                                                {r.status === 'pending' ? (
+                                                {r.status === 'pending' && !canEdit ? (
+                                                    <span className="text-xs text-neutral-500">Pendiente</span>
+                                                ) : r.status === 'pending' ? (
                                                     <>
                                                         <button onClick={() => approve(r.id)} disabled={busyId === r.id}
                                                             className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 rounded-lg border border-emerald-500/20 disabled:opacity-50">
