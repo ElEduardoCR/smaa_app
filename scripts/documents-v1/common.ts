@@ -25,6 +25,15 @@ export const PENDING = 'Pendiente de definir por Dirección General.';
  *  (document_versions) como obsoleta, y el número de versión sube (1.0 → 1.1 → 1.2…). Nunca se regresa al número
  *  anterior: cada cambio deja evidencia de la mejora (decisión del usuario, 10-dic-2026). La RPC deja el documento en
  *  borrador; aquí recupera el estado que se indique (por omisión, el que tenía), porque nada de esto estaba firmado. */
+function stable(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(stable);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(k => [k, stable((value as Record<string, unknown>)[k])]));
+    return value;
+}
+/** Compara plantillas sin importar el orden de las claves: la base (jsonb) reordena los objetos al guardarlos, así que
+ *  comparar con JSON.stringify directo siempre «encuentra» cambios y emitiría versiones nuevas sin motivo. */
+export const sameTemplate = (a: unknown, b: unknown) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+
 export async function issueNewVersion(db: SupabaseClient, doc: { id: string; folio: string; revision: number; status: string },
     template: DigitalTemplate, options: { actorName: string; summary: string; status?: string; content?: string; extra?: Record<string, unknown> }): Promise<{ version: string; revision: number }> {
     if (['obsolete', 'pending_obsolete', 'approved'].includes(doc.status) && !options.status) throw new Error(`${doc.folio} está ${doc.status}; indica el estado de la versión nueva.`);

@@ -84,7 +84,7 @@ export const INSTRUCTIONS: Instruction[] = [
             { title: 'Permisos asignados', intro: 'Permisos vigentes en el ERP al 10/12/2026. Se actualizan con una versión nueva de esta instrucción.',
                 items: [
                     'Hoy sólo Dirección (rol «master») libera en Calidad, crea notas de entrega, cotiza, compra y da de alta proveedores.',
-                    'Andrés Lechuga no tiene permisos asignados: no puede iniciar, pausar ni cerrar etapas hasta que Dirección se los asigne.',
+                    'Los operadores (Jorge Escárcega, Kimberly Madrid y Andrés Lechuga) tienen los mismos permisos: crean OT, inician, pausan y cierran piezas en los tres procesos, y piden material con requisiciones.',
                 ],
                 table: { title: 'Permisos por persona', columns: ['Persona', 'Puesto', 'Permisos en el ERP'], rows: [
                     ['Irving Alberto Cortez Peña', 'Director General', 'master: todos los módulos'],
@@ -92,7 +92,7 @@ export const INSTRUCTIONS: Instruction[] = [
                     ['Ernesto Macías Sánchez', 'Producción, automatización y entregas; Ingeniería de automatización', 'Fabricación (Maquinado, Soldadura y Automatización): Ver, Crear OT, Iniciar, Pausar, Terminar. Calidad: Ver. Requisiciones: Ver, Crear, Editar, Solicitar insumos. Documentos: Ver. PFMEA: Ver, Crear, Editar.'],
                     ['Jorge Escárcega', 'Operador de soldadura', 'Fabricación (los tres procesos): Ver, Crear OT, Iniciar, Pausar, Terminar. Requisiciones: Ver, Crear, Solicitar insumos.'],
                     ['Kimberly Yamileth Madrid Saavedra', 'Practicante de automatización', 'Fabricación (los tres procesos): Ver, Crear OT, Iniciar, Pausar, Terminar. Requisiciones: Ver, Crear, Solicitar insumos.'],
-                    ['Andrés Lechuga', 'Operador multifuncional', 'Sin permisos asignados.'],
+                    ['Andrés Lechuga', 'Operador multifuncional', 'Fabricación (los tres procesos): Ver, Crear OT, Iniciar, Pausar, Terminar. Requisiciones: Ver, Crear, Solicitar insumos.'],
                 ] } },
         ],
         problems: [
@@ -211,7 +211,7 @@ export const INSTRUCTIONS: Instruction[] = [
         area: 'Producción', priority: 72,
         purpose: 'Describir cómo se crea una orden de trabajo (OT) en el ERP con sus etapas, origen, cantidades, WPS, archivos y operadores, para que el trabajo se fabrique con la información correcta y quede trazable de la cotización a la entrega.',
         scope: 'Aplica a todas las OT de maquinado, soldadura y automatización, con cotización o sin ella. La ejecución en piso está en IT-PRD-02, la liberación en IT-PRD-03 y la entrega en IT-PRD-04.',
-        rolesNote: 'Hoy pueden crear OT: Dirección, Ernesto Macías, Jorge Escárcega y Kimberly Madrid (Fabricación > Crear OT en los tres procesos). La responsabilidad de crearlas es de Producción, automatización y entregas.',
+        rolesNote: 'Hoy pueden crear OT: Dirección, Ernesto Macías, Jorge Escárcega, Kimberly Madrid y Andrés Lechuga (Fabricación > Crear OT en los tres procesos). La responsabilidad de crearlas es de Producción, automatización y entregas.',
         roles: [
             ['Crear la OT', 'Producción, automatización y entregas', 'Fabricación > Crear OT, en el proceso de cada etapa'],
             ['Aprobar la cotización desde la OT («Confirmar cotización»)', 'Quien crea la OT, con la aceptación del cliente', 'Fabricación > Crear OT, o Ventas > Editar'],
@@ -273,7 +273,7 @@ export const INSTRUCTIONS: Instruction[] = [
         area: 'Producción', priority: 73,
         purpose: 'Describir cómo registra el operador en el ERP el avance de cada etapa de una OT: inicio, pausas con motivo, reanudación y cierre de piezas con firma, total o parcial, hasta enviarlas a Calidad.',
         scope: 'Aplica a los operadores y responsables de Maquinado, Soldadura y Automatización en todas las OT. Se usa en computadora, tableta o celular.',
-        rolesNote: 'Hoy pueden iniciar, pausar y cerrar piezas: Dirección, Ernesto Macías, Jorge Escárcega y Kimberly Madrid (los tres procesos). Andrés Lechuga necesita que se le asignen permisos.',
+        rolesNote: 'Hoy pueden iniciar, pausar y cerrar piezas: Dirección, Ernesto Macías, Jorge Escárcega, Kimberly Madrid y Andrés Lechuga (los tres procesos).',
         roles: [
             ['Iniciar una etapa', 'Operador del proceso', 'Fabricación > Iniciar (del proceso de la etapa)'],
             ['Pausar con motivo', 'Operador del proceso', 'Fabricación > Pausar'],
@@ -486,7 +486,7 @@ export const INSTRUCTIONS: Instruction[] = [
         area: 'Compras', priority: 77,
         purpose: 'Describir cómo se pide material con una requisición, cómo Compras genera la orden de compra (OC) en el ERP, la completa, la envía al proveedor y la recibe con factura.',
         scope: 'Aplica a las compras de materiales, consumibles, herramientas y servicios externos. La verificación de lo recibido se registra en COM-F-02 cuando el material afecta al producto (COM-01).',
-        rolesNote: 'Cualquier empleado con Requisiciones > Crear o «Solicitar insumos» puede pedir material (hoy Ernesto Macías, Jorge Escárcega, Kimberly Madrid y Dirección). Convertir a compra, crear, editar y recibir OC: hoy sólo Dirección.',
+        rolesNote: 'Cualquier empleado con Requisiciones > Crear o «Solicitar insumos» puede pedir material (hoy Ernesto Macías, Jorge Escárcega, Kimberly Madrid, Andrés Lechuga y Dirección). Convertir a compra, crear, editar y recibir OC: hoy sólo Dirección.',
         roles: [
             ['Pedir material (requisición)', 'Cualquier empleado', 'Requisiciones > Crear o Solicitar insumos'],
             ['Cancelar su requisición pendiente', 'Quien la pidió o Compras', 'Requisiciones > Convertir a compra'],

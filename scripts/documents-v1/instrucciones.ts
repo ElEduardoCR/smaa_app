@@ -17,7 +17,7 @@ import { digitalTemplateContent } from '../../src/lib/documents/catalog';
 import { generateDigitalPdf } from '../../src/lib/documents/pdf';
 import { initialDigitalValues, type DigitalSection, type DigitalTemplate } from '../../src/lib/documents/schema';
 import { readDigitalTemplate } from '../../src/lib/documents/validation';
-import { ACTOR_USERNAME, ISSUANCE, issueNewVersion, VERSION } from './common';
+import { ACTOR_USERNAME, ISSUANCE, issueNewVersion, sameTemplate, VERSION } from './common';
 import { INSTRUCTIONS, type Instruction } from './instrucciones-contenido';
 
 const readOnly = (key: string, label: string) => ({ key, type: 'text' as const, label, readOnly: true });
@@ -65,7 +65,7 @@ export function instructionTemplate(it: Instruction): DigitalTemplate {
 function args() {
     const list = process.argv.slice(2);
     const get = (name: string) => { const i = list.indexOf(name); return i >= 0 ? list[i + 1] : undefined; };
-    return { check: list.includes('--check'), apply: list.includes('--apply'), out: get('--out'), host: get('--confirm-host'), only: get('--only') };
+    return { check: list.includes('--check'), apply: list.includes('--apply'), out: get('--out'), host: get('--confirm-host'), only: get('--only'), motivo: get('--motivo'), version: get('--version'), revision: get('--revision') };
 }
 
 async function main() {
@@ -78,8 +78,8 @@ async function main() {
         const out = resolve(options.out);
         mkdirSync(out, { recursive: true });
         for (const template of templates) {
-            const pdf = generateDigitalPdf({ template, values: initialDigitalValues(template), folio: template.code, templateVersion: VERSION,
-                templateRevision: 1, revision: 0, status: 'draft', authorName: ISSUANCE.preparedBy.name, savedAt: new Date().toISOString() });
+            const pdf = generateDigitalPdf({ template, values: initialDigitalValues(template), folio: template.code, templateVersion: options.version || VERSION,
+                templateRevision: Number(options.revision || 1), revision: 0, status: 'draft', authorName: ISSUANCE.preparedBy.name, savedAt: new Date().toISOString() });
             writeFileSync(join(out, `${template.code}.pdf`), pdf.bytes);
             console.log(`~ ${template.code} · ${template.title} · ${pdf.pageCount} páginas`);
         }
@@ -109,9 +109,9 @@ async function main() {
             console.log(`+ ${template.code} v${VERSION} · para firma · ${template.title}`);
             continue;
         }
-        if (JSON.stringify(readDigitalTemplate(existing.template_schema as DigitalTemplate)) === JSON.stringify(template)) { console.log(`= ${template.code} sin cambios`); continue; }
+        if (sameTemplate(readDigitalTemplate(existing.template_schema as DigitalTemplate), template)) { console.log(`= ${template.code} sin cambios`); continue; }
         const issued = await issueNewVersion(db, existing, template, { actorName: actor.full_name,
-            summary: 'Se actualiza la instrucción con el funcionamiento vigente del ERP.', extra: { title: template.title, objective: template.description } });
+            summary: options.motivo || 'Se actualiza la instrucción con el funcionamiento vigente del ERP.', extra: { title: template.title, objective: template.description } });
         console.log(`~ ${template.code} v${issued.version} rev. ${issued.revision}`);
     }
 }

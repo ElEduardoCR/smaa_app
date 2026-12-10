@@ -474,6 +474,14 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
     }
     const referenceFooter = [template.relatedCodes?.length ? `Relacionados: ${template.relatedCodes.join(' · ')}` : '',
         template.sourceEvidence?.length ? 'Originales privados: ficha del documento en la app.' : ''].filter(Boolean).join(' · ');
+    // El pie va en una sola línea: si la lista de relacionados no cabe, se corta en el último código completo y se
+    // indica con «...»; la lista completa ya va en el cuerpo del documento.
+    const fitFooter = (value: string) => {
+        if (pdf.getTextWidth(value) <= contentWidth) return value;
+        let cut = value;
+        while (cut.length > 1 && pdf.getTextWidth(`${cut} ...`) > contentWidth) cut = cut.slice(0, cut.lastIndexOf(' · ') > 0 ? cut.lastIndexOf(' · ') : cut.length - 1);
+        return `${cut} ...`;
+    };
     const pages = pdf.getNumberOfPages();
     for (let page = 1; page <= pages; page++) {
         pdf.setPage(page);
@@ -499,7 +507,7 @@ export function generateDigitalPdf(input: DigitalPdfInput): { bytes: Buffer; sha
         pdf.setTextColor(...MUTED);
         pdf.text(text([input.folio === template.code ? template.code : `${template.code} · ${input.folio}`, `v${input.templateVersion}`, input.obsolete ? 'OBSOLETO' : ''].filter(Boolean).join(' · ')), margin, height - 10);
         pdf.text(`Página ${page} de ${pages}`, width - margin, height - 10, { align: 'right' });
-        if (page === pages && referenceFooter) pdf.text(text(referenceFooter), margin, height - 6);
+        if (page === pages && referenceFooter) pdf.text(fitFooter(text(referenceFooter)), margin, height - 6);
     }
     const bytes = Buffer.from(pdf.output('arraybuffer'));
     return { bytes, sha256: createHash('sha256').update(bytes).digest('hex'), pageCount: pages };

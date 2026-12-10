@@ -16,7 +16,7 @@ import { createClient } from '@supabase/supabase-js';
 import { generateDigitalPdf } from '../../src/lib/documents/pdf';
 import { sameCaptureShape, type DigitalRow, type DigitalTemplate, type DigitalValues } from '../../src/lib/documents/schema';
 import { readDigitalTemplate, validateDigitalValues } from '../../src/lib/documents/validation';
-import { ACTOR_USERNAME, issueNewVersion } from './common';
+import { ACTOR_USERNAME, issueNewVersion, sameTemplate } from './common';
 
 const CODE = 'ISO-F-17';
 const FOLIO = 'ISO-F-17/2026/0001';
@@ -105,8 +105,9 @@ async function main() {
     const entry = entryData as Entry;
     if (entry.status !== 'draft') throw new Error(`${FOLIO} está finalizada; su evidencia no se modifica.`);
     const template = withRecertification(form.template_schema);
-    const needsVersion = JSON.stringify(template) !== JSON.stringify(readDigitalTemplate(form.template_schema));
+    const needsVersion = !sameTemplate(template, readDigitalTemplate(form.template_schema));
     const values = validateDigitalValues(template, programValues(entry.values), false);
+    if (!needsVersion && sameTemplate(values, entry.values)) { console.log(`${FOLIO} ya tiene este programa.`); return; }
     if (options.check) {
         if (!options.out) throw new Error('Indica --out.');
         const version = needsVersion ? `${form.version.split('.')[0]}.${Number(form.version.split('.')[1]) + 1}` : form.version;
@@ -124,7 +125,6 @@ async function main() {
         form = await loadForm();
     }
     if (!sameCaptureShape(form.template_schema, template)) throw new Error(`${CODE}: el formato cambió de campos.`);
-    if (!needsVersion && JSON.stringify(values) === JSON.stringify(entry.values)) { console.log(`${FOLIO} ya tiene este programa.`); return; }
     const revision = entry.revision + 1;
     const savedAt = new Date().toISOString();
     const pdf = generateDigitalPdf({ template: { ...readDigitalTemplate(form.template_schema), code: form.folio, title: form.title }, values, folio: FOLIO,
