@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { ArrowLeft, RefreshCw, ShieldCheck, Eye, Clock, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, RefreshCw, ShieldCheck, Eye, Clock, CheckCircle2, ScanLine } from "lucide-react";
 import { cn, ProcessIcon, processColor, qty } from "@/app/manufacturing/shared";
 
 type Lot = {
@@ -99,6 +99,9 @@ export default function QualityPage() {
                         tab === "decided" ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" : "bg-neutral-800/40 text-neutral-400 border-neutral-700/50 hover:bg-neutral-800")}>
                         <CheckCircle2 className="w-4 h-4" /> Decisiones recientes
                     </button>
+                    <Link href="/quality/instruments" className="px-4 py-2 rounded-xl text-sm font-medium border flex items-center gap-2 bg-neutral-800/40 text-neutral-300 border-neutral-700/50 hover:bg-neutral-900">
+                        <ScanLine className="w-4 h-4 text-sky-400" /> Instrumentos de medición
+                    </Link>
                 </div>
 
                 {error && <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}

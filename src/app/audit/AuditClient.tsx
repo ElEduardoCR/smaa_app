@@ -12,6 +12,7 @@ const ROOT_LINK: Partial<Record<AuditRootTable, (entry: HistoryEntry) => string>
     purchase_orders: (e) => `/purchases/${e.rootId}`,
     work_orders: (e) => `/manufacturing/ot/${e.rootId}`,
     vehicles: (e) => `/vehicles/${e.rootId}`,
+    quality_instruments: (e) => `/quality/instruments/${e.rootId}`,
 };
 
 export default function AuditClient() {

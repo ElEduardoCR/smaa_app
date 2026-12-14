@@ -4,7 +4,7 @@
 // la bitácora general.
 // ===========================================================================
 
-export type AuditRootTable = 'quotations' | 'purchase_orders' | 'work_orders' | 'ar_invoices' | 'vehicles';
+export type AuditRootTable = 'quotations' | 'purchase_orders' | 'work_orders' | 'ar_invoices' | 'vehicles' | 'quality_instruments';
 
 export type HistoryEntry = {
     id: number;
@@ -31,6 +31,7 @@ export const ROOT_LABEL: Record<AuditRootTable, string> = {
     work_orders: 'Orden de trabajo',
     ar_invoices: 'Cuenta por cobrar',
     vehicles: 'Vehículo',
+    quality_instruments: 'Instrumento de medición',
 };
 
 export const TABLE_LABEL: Record<string, string> = {
@@ -52,6 +53,8 @@ export const TABLE_LABEL: Record<string, string> = {
     vehicle_services: 'Servicio',
     vehicle_expenses: 'Gasto',
     vehicle_files: 'Archivo',
+    quality_instruments: 'Instrumento de medición',
+    instrument_calibrations: 'Calibración',
 };
 
 const FIELD_LABEL: Record<string, string> = {
@@ -85,6 +88,10 @@ const FIELD_LABEL: Record<string, string> = {
     issued_at: 'Inicio de vigencia', expires_at: 'Vence', cost: 'Costo', service_date: 'Fecha', items: 'Servicios',
     workshop: 'Taller', next_service_date: 'Próximo servicio', next_service_km: 'Próximo servicio (km)',
     expense_date: 'Fecha', category: 'Categoría', amount: 'Importe', liters: 'Litros', file_id: 'Archivo',
+    instrument_id: 'Serie', factory_serial: 'Serie del fabricante', brand_model: 'Marca y modelo',
+    measuring_range: 'Rango', resolution: 'Resolución', location: 'Ubicación o responsable',
+    first_due_on: 'Primera calibración programada', verified_on: 'Verificación', alert_days: 'Días de aviso',
+    calibrated_on: 'Calibración', due_on: 'Vencimiento', passed: 'Conforme', certificate: 'Certificado',
     caption: 'Descripción', file_name: 'Archivo', kind: 'Tipo', cover_file_id: 'Foto de portada',
 };
 
@@ -164,7 +171,7 @@ export function changeLines(entry: HistoryEntry): ChangeLine[] {
         }));
     }
     const data = (entry.operation === 'INSERT' ? entry.newData : entry.oldData) || {};
-    return Object.keys(data).filter((field) => isVisibleField(field) && data[field] !== null && data[field] !== '' && data[field] !== false)
+    return Object.keys(data).filter((field) => isVisibleField(field) && data[field] !== null && data[field] !== '' && (data[field] !== false || field === 'passed'))
         .slice(0, 12)
         .map((field) => ({
             field, label: fieldLabel(field),

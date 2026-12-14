@@ -91,7 +91,7 @@ export const MODULE_CATALOG: ModuleDef[] = [
         routePrefix: 'quality',
         actions: [
             { key: 'can_view', label: 'Ver' },
-            { key: 'can_edit', label: 'Liberar/Rechazar' },
+            { key: 'can_edit', label: 'Liberar/rechazar y gestionar instrumentos' },
         ],
     },
     {

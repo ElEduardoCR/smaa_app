@@ -17,7 +17,8 @@
     "test:catalog": "tsx scripts/test-catalog-categories.ts",
     "test:documents": "tsx scripts/test-digital-documents.ts && tsx scripts/test-document-publication.ts && tsx scripts/test-digital-catalog-replacement.ts && tsx scripts/test-controlled-catalog-extension.ts && tsx scripts/test-controlled-forms.ts",
     "test:document-security": "tsx scripts/test-controlled-document-privacy.ts && tsx scripts/test-employee-access-privacy.ts && tsx scripts/test-employee-auth.ts",
-    "documents:catalog": "tsx scripts/prepare-digital-document-catalog.ts"
+    "documents:catalog": "tsx scripts/prepare-digital-document-catalog.ts",
+    "test:instruments": "node --import tsx scripts/test-instruments.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -30,10 +31,12 @@
     "jose": "^6.2.0",
     "jspdf": "^4.2.0",
     "jspdf-autotable": "^5.0.7",
+    "jsqr": "1.4.0",
     "lucide-react": "^0.575.0",
     "next": "16.1.6",
     "occt-import-js": "^0.0.23",
     "pdfjs-dist": "^4.7.76",
+    "qrcode-generator": "2.0.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-hook-form": "^7.71.2",

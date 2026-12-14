@@ -17,6 +17,7 @@ const ROOT_FOLIO: Record<AuditRootTable, { table: string; column: string }> = {
     work_orders: { table: 'work_orders', column: 'order_number' },
     ar_invoices: { table: 'ar_invoices', column: 'invoice_number' },
     vehicles: { table: 'vehicles', column: 'alias' },
+    quality_instruments: { table: 'quality_instruments', column: 'id' },
 };
 
 function canViewRoot(session: Session, root: AuditRootTable): boolean {
@@ -28,6 +29,7 @@ function canViewRoot(session: Session, root: AuditRootTable): boolean {
             return session.permissions.some((p) => p.module_code === 'manufacturing' && p.can_view)
                 || can(session.role, session.permissions, 'quality', 'view');
         case 'ar_invoices': return can(session.role, session.permissions, 'finance', 'view', 'receivable');
+        case 'quality_instruments': return can(session.role, session.permissions, 'quality', 'view');
         case 'vehicles': return can(session.role, session.permissions, 'vehicles', 'view');
     }
 }
@@ -139,7 +141,7 @@ export async function listAuditLogAction(filters: AuditFilters): Promise<{ entri
         const ids = Array.from(new Set(rows.filter((r) => r.root_table === root).map((r) => r.root_id)));
         if (!ids.length) return;
         const { table, column } = ROOT_FOLIO[root];
-        const { data: records } = await db.from(table).select(`id, ${column}`).in('id', ids);
+        const { data: records } = await db.from(table).select(column === 'id' ? 'id' : `id, ${column}`).in('id', ids);
         ((records || []) as unknown as Record<string, string>[]).forEach((record) => folios.set(`${root}:${record.id}`, record[column]));
     }));
 

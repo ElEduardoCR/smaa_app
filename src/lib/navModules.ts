@@ -35,7 +35,7 @@ export const ALL_MODULES: Array<NavModule & { short: string }> = [
       desc: "Una sola lista de OT con etapas (maquinado, soldadura, automatización) y cierres parciales.",
       Icon: "Factory", color: "orange", category: "Operación" },
     { moduleCode: "quality", href: "/quality", title: "Calidad", short: "Calidad",
-      desc: "Cola de OTs para revisión final y firma de liberación.",
+      desc: "Liberación de lotes, instrumentos de medición y calibraciones.",
       Icon: "ShieldCheck", color: "sky", category: "Operación" },
     { moduleCode: "deliveries", href: "/deliveries", title: "Entregas", short: "Entregas",
       desc: "Listo para embalaje y Entregados con foto de factura + GPS.",

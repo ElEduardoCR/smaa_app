@@ -44,8 +44,15 @@ export async function getNotificationsAction(options: { limit?: number; beforeId
     const session = await getSession();
     if (!session) return { unread: 0, items: [] };
     const db = getServerSupabase();
-    // Vencimientos de vehículos y servicios: a lo más una vez por hora.
-    await db.rpc('smaa_generate_scheduled_notifications', { p_force: false });
+    // Vehículos por hora. Instrumentos al cambiar de día o registrar cambios en Calidad.
+    await Promise.all([
+        db.rpc('smaa_generate_scheduled_notifications', { p_force: false }),
+        canViewModule(session.role, session.permissions, 'quality')
+            ? db.rpc('smaa_generate_instrument_alerts').then(({ error }) => {
+                if (error) console.error('Avisos de calibración:', error.message);
+            })
+            : null,
+    ]);
     // Vencimientos de RAC (ISO-F-08): también a lo más una vez por hora. Un
     // fallo aquí no debe dejar la campana sin avisos.
     await generateRacNotifications().catch((error) => console.error('Avisos de RAC:', error));
