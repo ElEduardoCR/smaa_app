@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import QuotationWorkflowPanel from "@/components/QuotationWorkflowPanel";
 import EditHistory from "@/components/EditHistory";
+import IsicsaDownloadButton from "./IsicsaDownloadButton";
 import { supabase } from "@/lib/supabase";
 import { X, RefreshCw, Box, Users } from "lucide-react";
 import { commissionersTotal, type Commissioner } from "@/lib/commissioners";
@@ -199,7 +200,8 @@ export default function QuotationDetailsModal({ quote, onClose }: QuotationDetai
                 </div>
 
                 {/* Footer (Totals) */}
-                <div className="p-6 border-t border-neutral-800 bg-neutral-800/40 flex justify-end">
+                <div className="p-6 border-t border-neutral-800 bg-neutral-800/40 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <IsicsaDownloadButton id={quote.id} />
                     <div className="w-full max-w-sm space-y-3">
                         <div className="flex justify-between text-neutral-400">
                             <span>Subtotal</span>

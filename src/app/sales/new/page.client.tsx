@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, Suspense, type BaseSyntheticEvent } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -17,6 +17,7 @@ import ServiceConceptsModal, { ServiceConcept } from "@/app/sales/ServiceConcept
 import CommissionersSection from "@/app/sales/CommissionersSection";
 import { normalizeCommissioners, rememberCommissionAgents } from "@/lib/commissioners";
 import { saveQuotationAction } from "@/app/actions/quotations";
+import IsicsaSubmitButton, { downloadIfIsicsaRequested } from "@/app/sales/IsicsaSubmitButton";
 import EditHistory from "@/components/EditHistory";
 
 function cn(...inputs: (string | undefined | null | false)[]) {
@@ -286,7 +287,8 @@ function QuotationForm() {
         fetchQuote();
     }, [editId, reset]);
 
-    const onSubmit = async (data: QuotationFormValues) => {
+    const onSubmit = async (data: QuotationFormValues, event?: BaseSyntheticEvent) => {
+        if (isSubmitting) return;
         setIsSubmitting(true);
         setErrorMsg(null);
         try {
@@ -327,7 +329,7 @@ function QuotationForm() {
                 };
             });
 
-            await saveQuotationAction({
+            const { id } = await saveQuotationAction({
                 id: editId,
                 client_id: data.client_id,
                 title: data.title?.trim() || null,
@@ -342,12 +344,12 @@ function QuotationForm() {
 
             // Recuerda los nombres de comisionados para reusarlos (no bloquea el guardado)
             await rememberCommissionAgents(cleanCommissioners.map((c) => c.name));
+            if (!isEditing) await downloadIfIsicsaRequested(id, event);
 
             router.push("/sales");
         } catch (error: any) {
             console.error("Error saving quotation:", error);
             setErrorMsg(error.message || "No se pudo guardar la cotización");
-        } finally {
             setIsSubmitting(false);
         }
     };
@@ -389,7 +391,7 @@ function QuotationForm() {
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit(onSubmit as any)} className="space-y-8">
+                <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
                     <label className="block space-y-2 text-neutral-300">Nombre de la cotización
                         <input {...register("title")} placeholder="Ej. Fabricación de soporte Tigre Blanco" className="w-full rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 text-white" />
                     </label>
@@ -699,7 +701,7 @@ function QuotationForm() {
 
                     {/* Totals & Submit */}
                     <div className="flex flex-col md:flex-row justify-between items-end gap-6 bg-neutral-800/20 p-6 rounded-3xl border border-neutral-700/30">
-                        <div className="w-full md:w-auto">
+                        <div className="w-full space-y-3 md:w-auto">
                             <button
                                 type="submit"
                                 disabled={isSubmitting || (isEditing && !canEdit)}
@@ -711,6 +713,7 @@ function QuotationForm() {
                                     <><Save className="w-5 h-5" /> {isEditing ? "Actualizar Cotización" : "Guardar Cotización"}</>
                                 )}
                             </button>
+                            {!isEditing && <IsicsaSubmitButton disabled={isSubmitting} />}
                         </div>
 
                         <div className="w-full md:w-80 space-y-3 bg-neutral-900/50 p-6 rounded-2xl border border-neutral-700/50">

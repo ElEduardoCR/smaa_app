@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type BaseSyntheticEvent } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -16,6 +16,7 @@ import { twMerge } from "tailwind-merge";
 import CommissionersSection from "@/app/sales/CommissionersSection";
 import { normalizeCommissioners, rememberCommissionAgents } from "@/lib/commissioners";
 import { saveQuotationAction } from "@/app/actions/quotations";
+import IsicsaSubmitButton, { downloadIfIsicsaRequested } from "@/app/sales/IsicsaSubmitButton";
 
 function cn(...inputs: (string | undefined | null | false)[]) {
     return twMerge(clsx(inputs));
@@ -118,7 +119,8 @@ export default function QuickQuotationPage() {
         })();
     }, []);
 
-    const onSubmit = async (data: QuickFormValues) => {
+    const onSubmit = async (data: QuickFormValues, event?: BaseSyntheticEvent) => {
+        if (isSubmitting) return;
         setIsSubmitting(true);
         setErrorMsg(null);
         try {
@@ -126,7 +128,7 @@ export default function QuickQuotationPage() {
 
             // En cotización rápida el precio capturado ES el precio al cliente:
             // no hay margen (costo = precio, margin_pct = 0).
-            await saveQuotationAction({
+            const { id } = await saveQuotationAction({
                 id: null,
                 client_id: data.client_id,
                 title: data.title?.trim() || null,
@@ -150,12 +152,12 @@ export default function QuickQuotationPage() {
             });
 
             await rememberCommissionAgents(cleanCommissioners.map((c) => c.name));
+            await downloadIfIsicsaRequested(id, event);
 
             router.push("/sales");
         } catch (error: any) {
             console.error("Error saving quick quotation:", error);
             setErrorMsg(error.message || "Failed to save quotation");
-        } finally {
             setIsSubmitting(false);
         }
     };
@@ -184,7 +186,7 @@ export default function QuickQuotationPage() {
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit(onSubmit as any)} className="space-y-8">
+                <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
                     <label className="block space-y-2 text-neutral-300">Nombre de la cotización
                         <input {...register("title")} placeholder="Ej. Fabricación de soporte Tigre Blanco" className="w-full rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 text-white" />
                     </label>
@@ -304,7 +306,7 @@ export default function QuickQuotationPage() {
 
                     {/* Totals & Submit */}
                     <div className="flex flex-col md:flex-row justify-between items-end gap-6 bg-neutral-800/20 p-6 rounded-3xl border border-neutral-700/30">
-                        <div className="w-full md:w-auto">
+                        <div className="w-full space-y-3 md:w-auto">
                             <button
                                 type="submit"
                                 disabled={isSubmitting}
@@ -316,6 +318,7 @@ export default function QuickQuotationPage() {
                                     <><Save className="w-5 h-5" /> Guardar Cotización</>
                                 )}
                             </button>
+                            <IsicsaSubmitButton disabled={isSubmitting} />
                         </div>
 
                         <div className="w-full md:w-80 space-y-3 bg-neutral-900/50 p-6 rounded-2xl border border-neutral-700/50">

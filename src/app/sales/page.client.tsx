@@ -9,6 +9,8 @@ import clsx from "clsx";
 import { twMerge } from "tailwind-merge";
 import { generateQuotationPDF } from "@/lib/generatePdf";
 import QuotationDetailsModal from "./QuotationDetailsModal";
+import IsicsaDownloadButton from "./IsicsaDownloadButton";
+import ReceivableBadge, { type ReceivableLink } from "./ReceivableBadge";
 import HorizontalTableScroll from "@/components/HorizontalTableScroll";
 import { commissionersTotal, type Commissioner } from "@/lib/commissioners";
 import { setQuotationClientPoAction, setQuotationStatusAction } from "@/app/actions/quotations";
@@ -31,6 +33,7 @@ type Quotation = {
     seller: string | null;
     delivery_time: string | null;
     delivery_date: string | null;
+    receivable?: ReceivableLink;
     terms_conditions: string | null;
     client_po_url: string | null;
     commissioners: Commissioner[] | null;
@@ -66,8 +69,8 @@ export default function SalesPage() {
     const fetchQuotations = async () => {
         setIsLoading(true);
         try {
-            // Fetch quotations with inner join on clients to get the business name
-            const { data, error } = await supabase
+            // El envío se identifica por ar_invoices.quotation_id, no por el estado de la venta.
+            const query = (includeReceivable: boolean) => supabase
                 .from('quotations')
                 .select(`
                     id,
@@ -82,6 +85,7 @@ export default function SalesPage() {
                     seller,
                     delivery_time,
                     delivery_date,
+                    ${includeReceivable ? "receivable:ar_invoices!quotation_id(is_active,status)," : ""}
                     terms_conditions,
                     client_po_url,
                     commissioners,
@@ -90,6 +94,13 @@ export default function SalesPage() {
                 `)
                 .order('created_at', { ascending: false });
 
+            let result = await query(true);
+            if (result.error && ["PGRST200", "PGRST201", "42501", "42P01", "42703"].includes(result.error.code)) {
+                // Si la relación no está disponible, mostrar Ventas con CxC sin verificar.
+                console.warn("No se pudo comprobar el envío a CxC:", result.error);
+                result = await query(false);
+            }
+            const { data, error } = result;
             if (error) throw error;
 
             // Format data to match type
@@ -301,6 +312,7 @@ export default function SalesPage() {
                                     <th className="px-6 py-4">Cliente</th>
                                     <th className="px-6 py-4">Vendedor</th>
                                     <th className="px-6 py-4">Entrega</th>
+                                    <th className="px-4 py-4" title="Cuentas por cobrar">CxC</th>
                                     <th className="px-6 py-4">Fecha</th>
                                     <th className="px-6 py-4 text-right">Total</th>
                                     <th className="px-6 py-4">Status</th>
@@ -311,14 +323,14 @@ export default function SalesPage() {
                             <tbody className="divide-y divide-neutral-700/50">
                                 {isLoading ? (
                                     <tr>
-                                        <td colSpan={9} className="px-6 py-12 text-center text-neutral-400">
+                                        <td colSpan={10} className="px-6 py-12 text-center text-neutral-400">
                                             <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-3 text-emerald-500" />
                                             Cargando...
                                         </td>
                                     </tr>
                                 ) : filteredQuotations.length === 0 ? (
                                     <tr>
-                                        <td colSpan={9} className="px-6 py-12 text-center text-neutral-400">
+                                        <td colSpan={10} className="px-6 py-12 text-center text-neutral-400">
                                             <div className="bg-neutral-800/50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 border border-neutral-700">
                                                 <FileText className="w-8 h-8 text-neutral-500" />
                                             </div>
@@ -357,6 +369,9 @@ export default function SalesPage() {
                                             <td className="px-6 py-4 text-neutral-400 text-xs whitespace-normal min-w-[8rem]">
                                                 {quote.delivery_date && <span className="block text-neutral-200 font-medium">{new Date(`${quote.delivery_date}T12:00:00`).toLocaleDateString()}</span>}
                                                 <span>{quote.delivery_time || (quote.delivery_date ? '' : '—')}</span>
+                                            </td>
+                                            <td className="px-4 py-4">
+                                                <ReceivableBadge receivable={quote.receivable} />
                                             </td>
                                             <td className="px-6 py-4 text-neutral-400">
                                                 {new Date(quote.created_at).toLocaleDateString()}
@@ -414,6 +429,7 @@ export default function SalesPage() {
                                                     >
                                                         <Download className="w-3.5 h-3.5" /> PDF
                                                     </button>
+                                                    <IsicsaDownloadButton id={quote.id} compact />
                                                 </div>
                                             </td>
                                         </tr>
